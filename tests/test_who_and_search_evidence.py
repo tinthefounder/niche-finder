@@ -123,7 +123,7 @@ def test_vendor_revenue_summary(tmp_path, monkeypatch):
     ws = make_ws(tmp_path)
 
     def rel(docs):
-        body = "".join(f'<Документ ИдДок="x" ДатаДок="25.10.2026" ДатаСост="31.12.{y}"><СведНП НаимОрг="{n.replace('"', '&quot;')}" ИННЮЛ="{i}"/>'
+        body = "".join(f'<Документ ИдДок="x" ДатаДок="25.10.2026" ДатаСост="31.12.{y}"><СведНП НаимОрг="{n.replace(chr(34), "&quot;")}" ИННЮЛ="{i}"/>'
                        f'<СведДохРасх СумДоход="{inc}" СумРасход="1.00"/></Документ>' for n, i, inc, y in docs)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
