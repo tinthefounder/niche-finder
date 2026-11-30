@@ -145,6 +145,7 @@ class Runner:
             cmd = [sys.executable, "-m", "nichefinder", "-w", str(self.ws.root)]
             cmd += ["-p", prof.profile] if prof.profile else []
             cmd += ["run", *targets] + (["-k"] if keep_going else []) + (["--", *extra] if extra else [])
+            keys.load_dotenv(self.ws.root / ".env")   # the child inherits our environment: hand it the current .env
             env = dict(os.environ, NF_EVENTS="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
             env.pop("NF_PROFILE", None)
             env.pop("NF_WORKSPACE", None)
@@ -292,6 +293,7 @@ class App:
                 info = {"summary": f"недоступна: {e}", "summary_en": "", "keys": [], "needs": [], "args": False}
             stages.append({"name": s.name, "group": s.group, "market": s.market, "in_all": s.in_all, **info})
         all_niches = niches.load_niches(self.ws, scoped=False)
+        keys.load_dotenv(self.ws.root / ".env")   # the key chips follow edits to .env
         with self.runner.cond:
             run = dict(self.runner.meta) if self.runner.meta else None
         return {

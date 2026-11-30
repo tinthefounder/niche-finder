@@ -64,6 +64,23 @@ def test_dotenv_does_not_override(tmp_path, monkeypatch):
     monkeypatch.delenv("NF_TEST_B")
 
 
+def test_dotenv_reload_picks_up_edits(tmp_path, monkeypatch):
+    # nf ui lives for days and its runs inherit its environment: an edited .env must reach them without a restart
+    monkeypatch.setattr(keys, "_FROM_FILE", {})
+    monkeypatch.setenv("NF_TEST_SHELL", "from-shell")
+    for k in ("NF_TEST_ROT", "NF_TEST_GONE"):
+        monkeypatch.delenv(k, raising=False)
+    env = tmp_path / ".env"
+    env.write_text("NF_TEST_ROT=old\nNF_TEST_GONE=x\nNF_TEST_SHELL=file\n", encoding="utf-8")
+    keys.load_dotenv(env)
+    env.write_text("NF_TEST_ROT=new\nNF_TEST_SHELL=file2\n", encoding="utf-8")
+    keys.load_dotenv(env)
+    assert os.environ["NF_TEST_ROT"] == "new"                     # a rotated key replaces the old one
+    assert "NF_TEST_GONE" not in os.environ                       # a key removed from .env is gone
+    assert os.environ["NF_TEST_SHELL"] == "from-shell"            # the shell environment still wins
+    monkeypatch.delenv("NF_TEST_ROT")
+
+
 def test_require_missing_key_message(monkeypatch):
     monkeypatch.delenv("DATAFORSEO_LOGIN", raising=False)
     with pytest.raises(keys.MissingKey) as e:
