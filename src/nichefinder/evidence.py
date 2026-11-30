@@ -6,7 +6,9 @@ One place reads their outputs, so s6_passports and s7_html stay small and show t
   oss_substitutes.csv (s5_oss),
   wayback.csv (s9_wayback), freelance.csv (s8_freelance), yt_comments_voice.csv (s10_yt_comments_report),
   tg_voice.csv (s10_tg_report), vk_audience.csv (s8_vk_audience), direct_niche.csv (s8_direct_forecast),
-  deals.csv TrustMRR columns (s0_trustmrr via s5_deals).
+  deals.csv TrustMRR columns (s0_trustmrr via s5_deals). Aggregates only, no startup names: TrustMRR's API terms (trustmrr.com/terms
+  section 9) forbid passing API data to third parties (passports go through the LLM translation of nf ui) and workflows that
+  pick startups to imitate.
 Every file is optional: a missing file means its block is skipped.
 """
 from __future__ import annotations
@@ -60,7 +62,6 @@ class Evidence:
         self.direct = _rows(o("direct_niche.csv"))
         self.quick = _rows(o("metrics_quick.csv"), "id")
         self.deals = _rows(o("deals.csv"))
-        self.tmrr = {k: [r for r in v if r.get("source") == "trustmrr"] for k, v in _group(o("deals_matches.csv")).items()}
 
     # ---- who: how many buyers exist -------------------------------------------------
     def who_lines(self, nid: str, pg: dict | None = None) -> list[str]:
@@ -188,13 +189,11 @@ class Evidence:
         d = self.deals.get(nid) or {}
         if d.get("trustmrr_n") in (None, "", "0"):
             return []
-        top = "; ".join(f"{r['name']} ({r['extra']})" for r in (self.tmrr.get(nid) or [])[:3])
         return [f"TrustMRR, startups whose revenue is read from the payment provider (not in the score): {d['trustmrr_n']} matched"
                 + (f", MRR sum ${_n(d.get('trustmrr_mrr_sum'))}" if d.get("trustmrr_mrr_sum") else "")
                 + (f", median ${_n(d.get('trustmrr_mrr_median'))}/month" if d.get("trustmrr_mrr_median") else "")
                 + (f", {d['trustmrr_for_sale']} for sale" if d.get("trustmrr_for_sale") not in (None, "", "0") else "")
-                + (f". Top: {top}" if top else "")
-                + ". The keyless snapshot holds the ~1,000 top earners: a match proves the niche pays at the indie end, a zero proves nothing.", ""]
+                + ". The data holds the ~1,000 top earners: a match proves the niche pays at the indie end, a zero proves nothing.", ""]
 
     # ---- buyer voice in YouTube comments --------------------------------------------
     def yt_lines(self, nid: str) -> list[str]:

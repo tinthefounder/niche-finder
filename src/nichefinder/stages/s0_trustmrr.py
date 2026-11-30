@@ -5,8 +5,11 @@ Two modes (--mode auto picks api when TRUSTMRR_API_KEY is set, public otherwise)
 - api: the official API, GET https://trustmrr.com/api/v1/startups?sort=revenue-desc, with the server-side filter
   minRevenue (--min-revenue, USD of revenue in the last 30 days, default 100). The key is free with a TrustMRR account
   (trustmrr.com/docs/api, keys start with tmrr_) and goes in the Authorization header. 10 startups per page and 10
-  requests per minute on a standard key, so the stage waits 6.5 s after each live page (--max-pages caps a run; about
-  40 minutes per 4,000 startups). The API reports money in USD cents; the CSV holds dollars.
+  requests per minute on a standard key, so the stage waits 6.5 s after each live page. --max-pages caps a run at 100
+  pages (the top 1,000 by revenue, about 11 minutes) by default: the API terms (trustmrr.com/terms section 9) require
+  written permission for a bulk export and forbid archiving the database, so raise it only with TrustMRR's consent.
+  The API docs say money and minRevenue are in USD cents, but the API answers in dollars: askingPrice matches the
+  public /api/ai endpoints and minRevenue=10000 returned nothing below $10,082 (checked 2026-11-28).
 - public (keyless): a bounded snapshot of public pages. The home page (~470 startups with the highest revenue, with the
   30-day growth), the first page of each category (/category/<slug>: the 30 startups with the highest total revenue in
   the category) and the two public AI endpoints (/api/ai/discovery: 25 recently added and 25 fastest growing;
@@ -60,7 +63,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="api needs TRUSTMRR_API_KEY; auto uses it when set (default auto)")
     parser.add_argument("--min-revenue", type=float, default=100,
                         help="api mode: minimum revenue in the last 30 days, USD (default 100; 0 = all startups)")
-    parser.add_argument("--max-pages", type=int, default=400, help="api mode: cap on pages of 10 startups (default 400)")
+    parser.add_argument("--max-pages", type=int, default=100,
+                        help="api mode: cap on pages of 10 startups (default 100; more needs TrustMRR's written consent)")
 
 
 # ---- parsing -------------------------------------------------------------------
@@ -100,9 +104,9 @@ def _num(v, scale: float = 1.0, digits: int = 2):
     return int(x) if digits == 0 else x
 
 
-def _usd(v, scale: float = 1.0):
+def _usd(v):
     """Money as whole dollars."""
-    return _num(v, scale, 0)
+    return _num(v, 1, 0)
 
 
 def _text(v, limit: int = 500) -> str:
@@ -127,16 +131,16 @@ def row_from_rsc(o: dict, source: str, category: str = "") -> dict:
             "website": o.get("website") or "", "url": f"{BASE}/startup/{o['slug']}", "source": source}
 
 
-def row_from_api(o: dict, source: str, scale: float) -> dict:
-    """A startup of the JSON APIs: /api/v1 (scale=100, money in cents) or the public /api/ai endpoints (scale=1, dollars)."""
+def row_from_api(o: dict, source: str) -> dict:
+    """A startup of the JSON APIs (/api/v1 and the public /api/ai endpoints), money in dollars."""
     rev = o.get("revenue") or {}
     return {"slug": o["slug"], "name": _text(o.get("name"), 120), "description": _text(o.get("description")),
             "category": _cat(o.get("category")), "target_audience": str(o.get("targetAudience") or "").lower(),
             "country": o.get("country") or "", "founded": str(o.get("foundedDate") or "")[:10],
-            "revenue_30d": _usd(rev.get("last30Days"), scale), "mrr": _usd(rev.get("mrr"), scale),
-            "revenue_total": _usd(rev.get("total"), scale), "growth_30d": _num(o.get("growth30d"), 1, 1),
+            "revenue_30d": _usd(rev.get("last30Days")), "mrr": _usd(rev.get("mrr")),
+            "revenue_total": _usd(rev.get("total")), "growth_30d": _num(o.get("growth30d"), 1, 1),
             "on_sale": "" if o.get("onSale") is None else int(bool(o["onSale"])),
-            "asking_price": _usd(o.get("askingPrice"), scale), "multiple": _num(o.get("multiple")),
+            "asking_price": _usd(o.get("askingPrice")), "multiple": _num(o.get("multiple")),
             "website": o.get("website") or "", "url": f"{BASE}/startup/{o['slug']}", "source": source}
 
 
@@ -179,7 +183,7 @@ def fetch_public(ws: Workspace, stamp: str) -> list[dict]:
             if isinstance(group, list):
                 for o in group:
                     if isinstance(o, dict) and o.get("slug"):
-                        rows.append(row_from_api(o, src, 1.0))
+                        rows.append(row_from_api(o, src))
                         n += 1
         print(f"  {path}: {n} startups")
     try:
@@ -207,18 +211,19 @@ def fetch_public(ws: Workspace, stamp: str) -> list[dict]:
 
 def fetch_api(ws: Workspace, key: str, stamp: str, min_revenue: float, max_pages: int) -> list[dict]:
     rows: list[dict] = []
-    cents = int(round(min_revenue * 100))
+    # dollars despite the docs' "cents": a minRevenue=10000 run returned nothing below $10,082 (2026-11-28)
+    usd = int(round(min_revenue))
     for page in range(1, max_pages + 1):
-        url = f"{BASE}/api/v1/startups?sort=revenue-desc&limit=10&page={page}" + (f"&minRevenue={cents}" if cents > 0 else "")
+        url = f"{BASE}/api/v1/startups?sort=revenue-desc&limit=10&page={page}" + (f"&minRevenue={usd}" if usd > 0 else "")
         try:
-            d = http.get_json(url, cache=ws.cache("trustmrr"), cache_key=f"{stamp}_api_min{cents}_p{page}", hashed=False,
+            d = http.get_json(url, cache=ws.cache("trustmrr"), cache_key=f"{stamp}_api_min{usd}_p{page}", hashed=False,
                               headers={"Authorization": f"Bearer {key}"}, timeout=60, sleep=6.5, tries=4,
                               backoff=(15, 30, 60), user_agent=http.BOT_UA)
         except (http.HttpError, OSError, ValueError) as e:
-            print(f"  ! page {page}: {e}")
-            break
+            # a partial list would silently thin out every niche; fetched pages are cached, so a re-run resumes here
+            raise SystemExit(f"page {page} failed ({e}); trustmrr.csv left as it was, re-run to resume from the cache")
         data, meta = d.get("data") or [], d.get("meta") or {}
-        rows += [row_from_api(o, "api", 100.0) for o in data if isinstance(o, dict) and o.get("slug")]
+        rows += [row_from_api(o, "api") for o in data if isinstance(o, dict) and o.get("slug")]
         if page == 1 or page % 20 == 0:
             print(f"  page {page}: {len(rows)} of {meta.get('total', '?')} startups", flush=True)
         if not data or not meta.get("hasMore"):

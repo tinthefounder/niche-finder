@@ -52,19 +52,18 @@ def test_rsc_payload_and_startups():
     assert s0_trustmrr.row_from_rsc(found[1], "home")["on_sale"] == 0
 
 
-def test_api_rows_cents_vs_dollars_and_merge():
+def test_api_rows_and_merge():
     o = {"name": "Billo", "slug": "billo", "description": "Invoices", "category": "Health & Fitness", "targetAudience": "B2B",
-         "country": "US", "foundedDate": "2024-03-01T00:00:00.000Z", "revenue": {"last30Days": 425000, "mrr": 180000, "total": 9800000},
-         "askingPrice": 5000000, "growth30d": 24.04, "multiple": 0.98, "onSale": True}
-    v1 = s0_trustmrr.row_from_api(o, "api", 100.0)                 # /api/v1 money is in cents
+         "country": "US", "foundedDate": "2024-03-01T00:00:00.000Z", "revenue": {"last30Days": 4250.4, "mrr": 1800, "total": 98000},
+         "askingPrice": 50000, "growth30d": 24.04, "multiple": 0.98, "onSale": True}
+    v1 = s0_trustmrr.row_from_api(o, "api")    # /api/v1 money is in dollars despite the docs (askingPrice matches /api/ai, 2026-11-28)
     assert (v1["revenue_30d"], v1["mrr"], v1["revenue_total"], v1["asking_price"]) == (4250, 1800, 98000, 50000)
     assert (v1["category"], v1["target_audience"], v1["founded"], v1["growth_30d"]) == ("health-fitness", "b2b", "2024-03-01", 24.0)
-    ai = s0_trustmrr.row_from_api(o, "ai_market", 1.0)             # the public /api/ai endpoints use dollars
-    assert ai["mrr"] == 180000
+    ai = s0_trustmrr.row_from_api(o, "ai_market")
     rsc = s0_trustmrr.row_from_rsc(START, "category", "saas")
     merged = s0_trustmrr.merge([ai, rsc, s0_trustmrr.row_from_rsc(START, "category", "fintech")])
     m = merged["billo"]
-    assert m["founded"] == "2024-03-01" and m["mrr"] == 180000      # the first non-empty value wins
+    assert m["founded"] == "2024-03-01" and m["mrr"] == 1800        # the first non-empty value wins
     assert m["category"] == "health-fitness|saas|fintech" and m["source"] == "ai_market|category"
 
 
@@ -103,15 +102,31 @@ def test_api_mode_pages_until_has_more_false(tmp_path, monkeypatch):
     def fake_json(url, **kw):
         seen.append((url, kw["headers"]["Authorization"]))
         pg = int(url.split("page=")[1].split("&")[0])
-        data = [{"name": f"S{pg}", "slug": f"s{pg}", "revenue": {"last30Days": 100000 * pg, "mrr": 0, "total": 0}}]
+        data = [{"name": f"S{pg}", "slug": f"s{pg}", "revenue": {"last30Days": 1000 * pg, "mrr": 0, "total": 0}}]
         return {"data": data, "meta": {"total": 2, "page": pg, "limit": 10, "hasMore": pg < 2}}
 
     monkeypatch.setattr(http, "get_json", fake_json)
     s0_trustmrr.run(ws, argparse.Namespace(mode="auto", min_revenue=100, max_pages=10))
-    assert len(seen) == 2 and "minRevenue=10000" in seen[0][0] and seen[0][1] == "Bearer tmrr_test"
+    assert len(seen) == 2 and "minRevenue=100&" in seen[0][0] + "&" and seen[0][1] == "Bearer tmrr_test"
     assert "tmrr_test" not in seen[0][0]                               # the key never goes into the URL
     rows = list(csv.DictReader(open(ws.raw("trustmrr.csv"), encoding="utf-8")))
     assert [(r["slug"], r["revenue_30d"]) for r in rows] == [("s2", "2000"), ("s1", "1000")]
+
+
+def test_api_mode_failed_page_keeps_the_old_file(tmp_path, monkeypatch):
+    ws = make_ws(tmp_path)
+    monkeypatch.setenv("TRUSTMRR_API_KEY", "tmrr_test")
+    ws.raw("trustmrr.csv").write_text("slug\nold\n", encoding="utf-8")
+
+    def fake_json(url, **kw):
+        if "page=2" in url:
+            raise OSError("nodename nor servname provided")
+        return {"data": [{"name": "S1", "slug": "s1", "revenue": {"last30Days": 1000}}], "meta": {"hasMore": True}}
+
+    monkeypatch.setattr(http, "get_json", fake_json)
+    with pytest.raises(SystemExit):
+        s0_trustmrr.run(ws, argparse.Namespace(mode="api", min_revenue=100, max_pages=5))
+    assert ws.raw("trustmrr.csv").read_text(encoding="utf-8") == "slug\nold\n"
 
 
 def test_api_mode_without_key_is_skipped(tmp_path, monkeypatch):

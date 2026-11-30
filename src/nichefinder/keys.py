@@ -35,8 +35,8 @@ GROUPS: dict[str, dict] = {
     },
     "trustmrr": {
         "keys": ("TRUSTMRR_API_KEY",),
-        "what": "Optional: the full TrustMRR list of startups with payment-verified revenue (s0_trustmrr --mode api); without it "
-                "the stage reads a public snapshot of ~1,000 top earners. Free with an account.",
+        "what": "Optional: the TrustMRR API for startups with payment-verified revenue (s0_trustmrr --mode api, top 1,000 by "
+                "default); without it the stage reads a public snapshot of ~1,000 top earners. Free with an account.",
         "where": "https://trustmrr.com (account settings, API key)",
     },
     "yandex_direct": {

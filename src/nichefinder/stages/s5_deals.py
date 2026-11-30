@@ -16,7 +16,8 @@ The score's deals component (s6_score) reads only the Product Hunt, YC, TinySeed
 Product Radar, Kickstarter, Empire Flippers and TrustMRR columns are shown in the passports and do not change the score.
 TrustMRR columns: trustmrr_n (matched paying startups), trustmrr_mrr_sum / trustmrr_mrr_median (USD, over the matched),
 trustmrr_rev30_sum (USD, revenue of the last 30 days), trustmrr_for_sale (matched startups listed for sale). The keyless
-TrustMRR snapshot holds about 1,000 top earners, so a zero there means "no proven top earner", not "no revenue".
+snapshot and the default API run (--max-pages 100) both hold about 1,000 top earners, so a zero there means "no proven
+top earner", not "no revenue".
 Outputs: data/out/deals.csv (aggregate per niche) and data/out/deals_matches.csv (what exactly matched, for review).
 """
 from __future__ import annotations
