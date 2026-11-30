@@ -21,6 +21,47 @@ GROUPS: dict[str, dict] = {
         "what": "Yandex Wordstat search volume and dynamics (Russian market module).",
         "where": "https://yandex.cloud/en/docs/search-api/",
     },
+    "producthunt": {
+        "keys": ("PRODUCTHUNT_TOKEN",),
+        "what": "Product Hunt GraphQL API v2: the top featured launches of the last 12 months (s0_producthunt). Free; "
+                "the web pages are behind an anti-bot challenge.",
+        "where": "https://www.producthunt.com/v2/oauth/applications (create an application, copy its developer token)",
+    },
+    "youtube": {
+        "keys": ("YOUTUBE_API_KEY",),
+        "what": "YouTube Data API v3: short-video search and statistics for info topics (info_youtube). Free quota of "
+                "10,000 units per day.",
+        "where": "https://console.cloud.google.com/apis/library/youtube.googleapis.com (create an API key under Credentials)",
+    },
+    "trustmrr": {
+        "keys": ("TRUSTMRR_API_KEY",),
+        "what": "Optional: the full TrustMRR list of startups with payment-verified revenue (s0_trustmrr --mode api); without it "
+                "the stage reads a public snapshot of ~1,000 top earners. Free with an account.",
+        "where": "https://trustmrr.com (account settings, API key)",
+    },
+    "yandex_direct": {
+        "keys": ("YANDEX_DIRECT_TOKEN",),
+        "what": "Yandex Direct API Live 4 budget forecast: click prices for each niche's Russian queries (s8_direct_forecast, "
+                "evidence). Free; needs an OAuth app with direct:api and an approved access request in Direct Pro (Tools > API).",
+        "where": "https://oauth.yandex.ru (app), then https://oauth.yandex.ru/authorize?response_type=token&client_id=<ClientID>",
+    },
+    "vk": {
+        "keys": ("VK_SERVICE_TOKEN", "VK_USER_TOKEN"),
+        "what": "VK API: community sizes around each niche's topic (s8_vk_audience, evidence). The service key of a VK mini app "
+                "never expires; the user token (only for groups.search) lives about a day - see sources/vk.py for the link.",
+        "where": "https://dev.vk.com (new panel: create a mini app, Development > Access keys)",
+    },
+    "telegram": {
+        "keys": ("TG_API_ID", "TG_API_HASH"),
+        "what": "Telegram API: public group chats of each niche's users for the Russian buyer voice (s10_tg_*). Free; then log in "
+                "once with `nf setup telegram` (QR code). Read-only: no chat is joined.",
+        "where": "https://my.telegram.org (API development tools)",
+    },
+    "github": {
+        "keys": ("GITHUB_TOKEN",),
+        "what": "Optional: raises the GitHub search limit for s5_oss from 10 to 30 requests a minute. A token with no scopes is enough.",
+        "where": "https://github.com/settings/tokens",
+    },
 }
 
 

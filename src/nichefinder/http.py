@@ -4,15 +4,18 @@
     data = http.get_json(url, cache=ws.cache("itunes"))          # cached by URL
     html = http.get_text(url, cache=ws.cache("capterra"), cache_key=f"{slug}_p{page}", ext=".html",
                          backend="curl", min_size=10_000)          # some sites only answer browser-like clients
+    http.download(url, ws.cache("kickstarter") / name)            # large files: streamed to disk, kept as the cache
 
 Proxies: HTTPS_PROXY / HTTP_PROXY apply to everything (urllib and curl read them).
 `proxy="ru"` routes one request through NF_PROXY_RU (Russian sources that refuse foreign IPs).
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -60,12 +63,36 @@ def _encode(data: Any) -> bytes | None:
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
 
+@functools.lru_cache(maxsize=1)
+def _certifi_context() -> ssl.SSLContext | None:
+    """A context that trusts only the certifi bundle, when that package is installed (it comes with the [trends] extra)."""
+    try:
+        import certifi
+    except ImportError:
+        return None
+    return ssl.create_default_context(cafile=certifi.where())
+
+
+def urlopen(req: urllib.request.Request, *, timeout: float, proxy: str | None = None):
+    """urllib open with the system trust store; on a certificate verification error, once more with the certifi bundle.
+
+    Windows fills its root store on demand through its own TLS stack, which OpenSSL never triggers, so the store Python
+    sees can miss a root or keep an expired cross-signed one (seen with api.dataforseo.com and productradar.ru). Only the
+    certifi bundle alone fixes both: mixed with the Windows store, OpenSSL still picks the stale chain."""
+    handlers: list = [urllib.request.ProxyHandler({"http": proxy, "https": proxy})] if proxy else []
+    try:
+        return urllib.request.build_opener(*handlers).open(req, timeout=timeout)
+    except urllib.error.URLError as e:
+        ctx = _certifi_context()
+        if ctx is None or not isinstance(e.reason, ssl.SSLCertVerificationError):
+            raise
+        return urllib.request.build_opener(*handlers, urllib.request.HTTPSHandler(context=ctx)).open(req, timeout=timeout)
+
+
 def _via_urllib(url, method, headers, body, timeout, proxy) -> Response:
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
-    opener = (urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-              if proxy else urllib.request.build_opener())
     try:
-        with opener.open(req, timeout=timeout) as r:
+        with urlopen(req, timeout=timeout, proxy=proxy) as r:
             return Response(r.status, r.read().decode("utf-8", errors="replace"))
     except urllib.error.HTTPError as e:
         return Response(e.code, e.read().decode("utf-8", errors="replace"))
@@ -158,6 +185,56 @@ def get_json(url: str, *, cache: Path | None = None, cache_key: str | None = Non
     if sleep:
         time.sleep(sleep)
     return data
+
+
+def download(url: str, path: Path, *, timeout: float = 120, proxy: str | None = None, user_agent: str = BOT_UA,
+             tries: int = 3, chunk: int = 1 << 20, progress: bool = True) -> Path:
+    """Stream a large file (a data dump) to `path` and return it. An existing non-empty file is the cache: no network call.
+    Bytes go to <path>.part first and are renamed only when complete, so an interrupted download is never mistaken for
+    a finished one."""
+    path = Path(path)
+    if path.is_file() and path.stat().st_size > 0:
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".part")
+    p = _proxy_url(proxy)
+    last: Exception | None = None
+    for attempt in range(max(1, tries)):
+        try:
+            # A retry resumes an interrupted .part with an HTTP Range request; a server that ignores it answers 200 and the
+            # file starts over.
+            have = tmp.stat().st_size if attempt and tmp.is_file() and url.startswith("http") else 0
+            headers = {"User-Agent": user_agent, **({"Range": f"bytes={have}-"} if have else {})}
+            req = urllib.request.Request(url, headers=headers)
+            with urlopen(req, timeout=timeout, proxy=p) as r:
+                resumed = bool(have) and getattr(r, "status", None) == 206
+                f = open(tmp, "ab" if resumed else "wb")
+                total, done, step = int(r.headers.get("Content-Length") or 0), 0, 0.1
+                if resumed:
+                    total, done = total + have, have
+                    step = (done / total // 0.1 + 1) * 0.1 if total else 0.1
+                    print(f"    resuming at {have / 1e6:,.0f} MB", flush=True)
+                with f:
+                    while True:
+                        block = r.read(chunk)
+                        if not block:
+                            break
+                        f.write(block)
+                        done += len(block)
+                        if progress and total and done / total >= step:
+                            print(f"    {done / total:4.0%} of {total / 1e6:,.0f} MB", flush=True)
+                            step += 0.1
+            if total and done != total:
+                raise OSError(f"incomplete: {done} of {total} bytes")
+            os.replace(tmp, path)
+            return path
+        except (urllib.error.URLError, OSError, TimeoutError, ConnectionError) as e:
+            last = e
+            if attempt < tries - 1:
+                time.sleep((5, 15, 30)[min(attempt, 2)])
+    if tmp.exists():
+        tmp.unlink()
+    raise OSError(f"download failed after {tries} tries: {url[:160]}: {last}")
 
 
 def post_json(url: str, body: Any, *, cache: Path | None = None, cache_key: str | None = None,

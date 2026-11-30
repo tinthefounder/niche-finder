@@ -6,6 +6,10 @@
 #   hh_roles  - hh.ru: vacancies for the role the product automates ("secretary on the phone", "estimator")                     (labour = automation potential)
 #   hh_brands - hh.ru: vacancies that name a brand                                                                              (adoption)
 #   ws_brands / ws_cat / ws_dyn - Wordstat: sum of brands = category size; category phrases; 36-month dynamics                  (demand, trend)
+#   ws_brand_names - optional {phrase: brand}: spellings of one brand that count as one brand ("vetmanager" -> "ветменеджер")
+# Optional judgments and markers: `platform: 2` - the owner's judgment that a platform gives the product away or is building it
+# (the verdict is then red "platform", as G3 of S6-RU); `platform: 1` - a platform covers part of the task (flag
+# P1:platform-partial, the colour stays); `control: red|green` - a control niche (see the block at the end).
 # Search terms are Russian on purpose (they are queries against Russian sites); everything else is English.
 # stack_fit 0-3 is your own judgment of how well a niche fits your technical stack (3 = same stack, 0 = outside your competence).
 # It is shown beside the score and is not part of it. Every niche ships with the neutral 1; set your own.
@@ -28,6 +32,7 @@
 
 - id: ru-speech-analytics-calls
   name: Call speech analytics for sales teams and small call centres (RU)
+  platform: 2       # owner's judgment 2026-11-25: telephony vendors sell it as a module of their PBX (Mango Office since 2019), so the buyer already pays the operator
   who: sales teams of 5-50 managers, outsourced call centres, clinics, developers
   product: SaaS 5-30 thousand RUB/month or RUB per minute
   stack_fit: 1
@@ -43,6 +48,7 @@
 
 - id: ru-ai-interviewer-mass-hiring
   name: AI interviewer and candidate screening for mass hiring (RU)
+  platform: 2       # owner's judgment 2026-11-25: hh.ru's AI assistant for recruiters (2025) sorts applications and runs the first chat with candidates; interviews are next
   who: retail, logistics, call centres, HoReCa - HR teams with 100+ applications a week
   product: SaaS 10-50 thousand RUB/month or RUB per interview
   stack_fit: 1
@@ -148,6 +154,7 @@
 
 - id: ru-hotels-guesthouses
   name: Hotels, guest houses, apartments - PMS and booking (RU)
+  platform: 1       # owner's judgment 2026-11-25 after a manual check: OTA extranets (Yandex Travel, Ostrovok) and Avito give the calendar of their own channel free; the main risk is three strong groups (Kontur, TravelLine, 1C via Bnovo), not a platform
   who: properties with 5-100 rooms, short-term rentals
   product: 2-10 thousand RUB/month
   stack_fit: 1
@@ -176,20 +183,47 @@
   ws_dyn: iiko
   notes: a duopoly of iiko and r_keeper is expected - a control niche
 
-- id: ru-logistics-dispatch
-  name: Freight and courier logistics - dispatch, TMS (RU)
-  who: transport companies and sole traders with 5-50 vehicles, courier services
-  product: 3-20 thousand RUB/month
+- id: ru-freight-carriers-tms
+  name: Road freight carriers - orders, trips, drivers, documents (TMS) (RU)
+  platform: 1       # owner's judgment 2026-11-25 after a manual check (carried over from ru-logistics-dispatch): EPD operators (Saby, Kontur) and ATI give documents, the driver app and tracking almost free
+  who: transport companies and sole traders with 5-50 trucks, forwarders with their own fleet
+  product: 3-20 thousand RUB/month; cloud TMS start at 1-4 thousand
   stack_fit: 1
-  reestr: [грузоперевоз, tms, транспортной логистики, маршрутизации]
+  reestr: [грузоперевоз, транспортной логистики, управления перевозками, управления транспортом]
   bitrix: [грузоперевозки, логистика, tms]
   zakupki: [транспортная логистика программное обеспечение, tms система]
   hh_roles: [диспетчер грузоперевозок, логист диспетчер, диспетчер транспортного отдела]
-  hh_brands: [умная логистика, 1с tms, мегалогист]
-  ws_brands: [умная логистика, 1с tms, мегалогист, яндекс маршрутизация, atrucks]
-  ws_cat: [программа для грузоперевозок, tms система, программа для диспетчера грузоперевозок]
+  hh_brands: [умная логистика, 1с tms, saby tms]
+  ws_brands: [умная логистика, saby tms, 1с tms, advantum, 4logist, киберлог, мегалогист, fastsol, контур логистика, логист про, atrucks, roolz]
+  ws_cat: [программа для грузоперевозок, программа для транспортной компании, tms система для грузоперевозок]
   ws_dyn: программа для грузоперевозок
-  notes: ~
+  notes: >-
+    Split out of ru-logistics-dispatch on 2026-11-25: that niche summed carriers, couriers (Yandex Routing) and shippers
+    (ATrucks), so no brand led, while among carriers Smart Logistics held 80% of brand searches. Brands were found through
+    Wordstat the same day. Left out as traps (reasons in ru_b2b_traps.yaml): Kontur.Logistika (98k searches a month, mostly
+    logins to the exchange of electronic transport documents, mandatory from 1 September 2026; not a TMS), Logist Pro and
+    ATrucks (platforms for shippers), Roolz (a freight exchange, like ATI, which is not measured). Saby TMS is kept: it sells
+    trip planning, GPS and driver pay beside the documents, though many of its searches are logins of document users too.
+
+- id: ru-courier-routing
+  name: Courier services and own delivery - route planning, courier app, tracking (RU)
+  platform: 2       # owner's judgment 2026-11-25 after the split: Yandex Routing leads with 89% of brand searches and is free in Yandex Maps for 1-2 couriers
+  who: courier services, shops and restaurants with their own delivery, 3-50 couriers
+  product: 1-3 thousand RUB per courier a month
+  stack_fit: 1
+  reestr: [курьер, управления доставкой, планирования маршрутов, маршрутизации доставки]
+  bitrix: [курьер, маршрутизация]
+  zakupki: [маршрутизация доставки, планирование маршрутов доставки]
+  hh_roles: [диспетчер курьерской службы, логист по доставке, координатор курьеров]
+  hh_brands: [яндекс маршрутизация, курьерика]
+  ws_brands: [яндекс маршрутизация, курьерика, track pod, курьерист]
+  ws_cat: [маршрутизация курьеров, программа для службы доставки, программа для курьерской службы]
+  ws_dyn: маршрутизация курьеров
+  notes: >-
+    Split out of ru-logistics-dispatch on 2026-11-25. Search demand for courier software is small: "приложение для курьеров"
+    (10k a month) is couriers looking for gig work (Yandex Pro, Kuper, Samokat, X5), "маршрутизация курьеров" has 84.
+    Brands were found through Wordstat the same day; Kurierist is a courier company, not software (a trap). Yandex Routing
+    is free in Yandex Maps for 1-2 couriers and up to 50 points, then from 990 RUB per courier a month.
 
 - id: ru-construction-estimates
   name: Estimates and accounting for renovation crews and contractors (RU)
@@ -208,6 +242,7 @@
 
 - id: ru-housing-management
   name: Management companies and homeowner associations - dispatch, requests, resident app (RU)
+  platform: 2       # owner's judgment 2026-11-25 after a manual check: the state app Gosuslugi Dom and the MAX channel mandatory from 1.09.2026 take the resident side for free; Sber (Doma.ai) and Yandex (Domilend) give the CRM core free
   who: management companies with 5-100 buildings, homeowner associations
   product: 5-30 thousand RUB/month
   stack_fit: 1
@@ -253,6 +288,7 @@
 
 - id: ru-tender-search
   name: Tender search and support for suppliers (RU)
+  platform: 1       # owner's judgment 2026-11-25 after a manual check: banks (T-Bank, Tochka, Sber) and the EIS app give tender search free; AI analysis of tender documents is paid but crowded (Kontur and about five others)
   who: SMB suppliers taking part in 44-FZ/223-FZ procurement
   product: 3-15 thousand RUB/month
   stack_fit: 1
@@ -298,6 +334,7 @@
 
 - id: ru-recruiting-ats
   name: ATS / CRM for recruiting (RU)
+  platform: 2       # owner's judgment 2026-11-25: hh.ru owns the ATS Talantix and recruiters already work inside hh.ru; SberPodbor has a free plan
   who: HR departments of SMBs, recruitment agencies
   product: 3-20 thousand RUB/month
   stack_fit: 1
@@ -322,6 +359,136 @@
   hh_roles: [администратор ветеринарной клиники, администратор ветклиники]
   hh_brands: [ветменеджер, vetmanager]
   ws_brands: [ветменеджер, vetmanager, 1с ветеринария, vetera]
+  ws_brand_names: {vetmanager: ветменеджер}
   ws_cat: [программа для ветклиники, crm для ветеринарной клиники]
   ws_dyn: программа для ветклиники
   notes: borderline with healthcare; included as a check
+
+# --- Control niches (added 2026-11-25, expectations fixed before they were measured) ---------------------------------------
+# `control: red` = a market a small team should not enter (a monopoly, an oligopoly of giants, or a crowd with free tiers);
+# `control: green` = should pass (demand, several vendors of comparable size, small teams selling self-serve).
+# Controls are scored against the cohort but stay out of its percentiles and median (as in S6-RU). If a control gets the wrong
+# colour, suspect the formula, not the control (methodology, principle 5). Three of them mirror the global controls
+# ctrl-smb-crm, ctrl-task-manager and ctrl-website-builder, which are red in S3/S6 and S6-RU.
+
+- id: ctrl-ru-crm-smb
+  name: "[control red] CRM for small businesses (RU)"
+  control: red
+  who: small businesses with a sales team
+  product: SaaS 500-3000 RUB/month per user
+  reestr: [crm]
+  bitrix: [воронка продаж, учет клиентов]
+  zakupki: [crm-система, система управления взаимоотношениями с клиентами]
+  hh_roles: [ассистент отдела продаж, помощник менеджера по продажам, администратор crm]
+  hh_brands: [amocrm, битрикс24, retailcrm]
+  ws_brands: [битрикс24, amocrm, амо crm, retailcrm, мегаплан, envycrm]
+  ws_brand_names: {амо crm: amocrm}
+  ws_cat: [crm для малого бизнеса, crm система, простая crm для малого бизнеса]
+  ws_dyn: crm система
+  notes: >-
+    Expected red: two giants (Bitrix24, amoCRM) hold the SMB market, Bitrix24 has a free tier. Mirrors the global ctrl-smb-crm.
+
+- id: ctrl-ru-accounting
+  name: "[control red] Online accounting for small businesses and sole traders (RU)"
+  control: red
+  who: sole traders and small companies that keep their own books or pay an outsourced accountant
+  product: SaaS 1-3 thousand RUB/month
+  reestr: [бухгалтер, бухучет]
+  bitrix: [бухгалтерия, счета и акты]
+  zakupki: [1с:бухгалтерия, программа для бухгалтерского учета]
+  hh_roles: [бухгалтер по первичной документации, помощник бухгалтера, бухгалтер на первичную документацию]
+  hh_brands: [1с:бухгалтерия, контур.эльба, мое дело]
+  ws_brands: [1с бухгалтерия, контур эльба, контур бухгалтерия, мое дело бухгалтерия, сбис бухгалтерия]
+  ws_cat: [онлайн бухгалтерия, бухгалтерия для ип, программа для бухгалтерии]
+  ws_dyn: онлайн бухгалтерия
+  notes: >-
+    Expected red: 1C holds the accounting market, and Kontur, SBIS and Moe Delo split the online rest; reporting to the
+    tax office needs an accredited operator.
+
+- id: ctrl-ru-edo
+  name: "[control red] Electronic document exchange with counterparties, EDO (RU)"
+  control: red
+  who: companies exchanging invoices and acts with counterparties
+  product: per-document tariffs or 3-20 thousand RUB/year
+  reestr: [электронного документооборота, обмена электронными документами]
+  bitrix: [эдо, электронный документооборот]
+  zakupki: [юридически значимый электронный документооборот, оператор электронного документооборота]
+  hh_roles: [специалист по эдо, специалист по электронному документообороту]
+  hh_brands: [диадок, сбис, 1с-эдо]
+  ws_brands: [диадок, сбис эдо, 1с эдо, такском, калуга астрал]
+  ws_cat: [электронный документооборот, эдо с контрагентами, оператор эдо]
+  ws_dyn: электронный документооборот
+  notes: >-
+    Expected red: an oligopoly of operators accredited by the tax service (Kontur Diadoc, SBIS, Taxcom, 1C-EDO); a new
+    vendor needs the accreditation or a roaming agreement. Tests whether the formula sees an oligopoly, not only a monopoly.
+
+- id: ctrl-ru-website-builder
+  name: "[control red] Website builders for small businesses (RU)"
+  control: red
+  who: small businesses and freelancers who build their own site or landing page
+  product: SaaS 500-2000 RUB/month
+  reestr: [конструктор сайтов, конструктор сайта]
+  bitrix: [конструктор сайтов, лендинг]
+  zakupki: [конструктор сайтов]
+  hh_roles: [веб-дизайнер, контент-менеджер сайта, верстальщик]
+  hh_brands: [tilda, taplink, craftum]
+  ws_brands: [tilda, тильда, wix, craftum, taplink, nethouse]
+  ws_brand_names: {тильда: tilda}
+  ws_cat: [конструктор сайтов, создать сайт бесплатно конструктор, конструктор сайтов для бизнеса]
+  ws_dyn: конструктор сайтов
+  notes: >-
+    Expected red: Tilda dominates. Mirrors the global ctrl-website-builder.
+
+- id: ctrl-ru-task-manager
+  name: "[control red] Task trackers and project management for teams (RU)"
+  control: red
+  platform: 2       # owner's judgment 2026-11-25: Yandex Tracker and Bitrix24 tasks are free in the platforms SMBs already use
+  who: SMB teams that plan work in tasks and boards
+  product: SaaS 300-1000 RUB/month per user
+  reestr: [таск-трекер, управления проектами, управления задачами]
+  bitrix: [канбан, управление проектами]
+  zakupki: [система управления проектами, таск-трекер]
+  hh_roles: [координатор проектов, ассистент руководителя проекта, администратор проекта]
+  hh_brands: [kaiten, яндекс трекер, jira]
+  ws_brands: [kaiten, яндекс трекер, notion, yougile, weeek, jira]
+  ws_cat: [таск трекер, программа для управления проектами, планировщик задач для команды]
+  ws_dyn: таск трекер
+  notes: >-
+    Expected red: a crowd of tools with free tiers (Yandex Tracker, Bitrix24 tasks, YouGile, Kaiten, Weeek) and
+    incumbents people keep searching (Jira, Notion). Mirrors the global ctrl-task-manager. Tests the formula on a crowded but
+    fragmented market, which the fragmentation block rewards.
+
+- id: ctrl-ru-email-marketing
+  name: "[control green] Email newsletter services for small businesses (RU)"
+  control: green
+  who: online shops, online schools, service businesses sending newsletters
+  product: SaaS 500-10000 RUB/month by list size
+  reestr: [рассылк, email-маркетинг]
+  bitrix: [email рассылка, рассылки]
+  zakupki: [сервис email-рассылок, email-рассылка]
+  hh_roles: [email-маркетолог, специалист по email-маркетингу]
+  hh_brands: [unisender, sendpulse, dashamail]
+  ws_brands: [unisender, sendpulse, dashamail, sendsay, notisend]
+  ws_cat: [сервис email рассылок, сервис рассылок, email рассылка]
+  ws_dyn: сервис email рассылок
+  notes: >-
+    Expected green: several vendors of comparable size and no platform giving it away; small teams (DashaMail, Notisend) sell
+    self-serve, and Mailchimp's exit in 2022 moved its customers to local vendors.
+
+- id: ctrl-ru-call-tracking
+  name: "[control green] Call tracking and end-to-end marketing analytics for SMBs (RU)"
+  control: green
+  who: SMBs buying ads whose leads call by phone - clinics, real estate, services, auto
+  product: SaaS 1-15 thousand RUB/month plus numbers
+  reestr: [коллтрекинг, сквозная аналитика, отслеживания звонков]
+  bitrix: [коллтрекинг, сквозная аналитика]
+  zakupki: [коллтрекинг, сквозная аналитика]
+  hh_roles: [веб-аналитик, специалист по сквозной аналитике]
+  hh_brands: [calltouch, comagic, roistat]
+  ws_brands: [calltouch, comagic, roistat, callibri, alloka]
+  ws_cat: [коллтрекинг, динамический коллтрекинг, сквозная аналитика]
+  ws_dyn: коллтрекинг
+  notes: >-
+    Expected green: fragmented between mid-sized vendors (Calltouch, CoMagic/UIS, Roistat) and small ones (Callibri,
+    Alloka), sold self-serve. Calltouch and CoMagic are trap phrases only for speech analytics, where they are an adjacent
+    category.

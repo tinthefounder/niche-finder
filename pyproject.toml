@@ -15,6 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 trends = ["trendspy>=0.1.6"]
+telegram = ["telethon>=1.36", "qrcode>=7.4"]
 dev = ["pytest>=8"]
 
 [project.scripts]
@@ -24,7 +25,7 @@ nf = "nichefinder.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-nichefinder = ["node/*.mjs", "examples/**/*", "examples/*/.env.example"]
+nichefinder = ["node/*.mjs", "ui/*.html", "examples/**/*", "examples/*/.env.example"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

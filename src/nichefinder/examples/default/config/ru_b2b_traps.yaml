@@ -2,16 +2,23 @@
 # (the same idea as `trap_brands` in overrides_ru.yaml for the Russian leaderboard). The reason is kept next to each phrase and
 # printed in the report. Find traps by reading the nested topRequests of a brand phrase: a phrase whose volume comes from
 # another meaning (a muscle, a plant, a government assistant) inflates demand and the top-brand share.
+# A trap is either a reason (left out of every niche) or {reason, niches}: left out only of the listed niches, for a phrase that
+# is an adjacent category in one niche and the niche's own brand in another (Calltouch: speech analytics vs call tracking).
 ws_traps:
   робот макс: "Robot Max is a government-services assistant, not a voice bot for business"
   трицепс: "a muscle; the brand is 'Netics Tricepts', which was not measured as a separate phrase"
   параплан: "paraplan (sport); the brand 'Paraplan CRM' drowns in it"
   автодилер: "the generic word for car dealerships, not software"
   arnica: "arnica (plant, cosmetics)"
-  calltouch: "call tracking, not speech analytics - an adjacent category"
-  mango office: "telephony, not speech analytics"
-  sipuni: "telephony, not speech analytics"
-  comagic: "call tracking / telephony"
+  calltouch: {reason: "call tracking, not speech analytics - an adjacent category", niches: [ru-speech-analytics-calls]}
+  mango office: {reason: "telephony, not speech analytics", niches: [ru-speech-analytics-calls]}
+  sipuni: {reason: "telephony, not speech analytics", niches: [ru-speech-analytics-calls]}
+  comagic: {reason: "call tracking / telephony", niches: [ru-speech-analytics-calls]}
+  контур логистика: {reason: "Kontur's exchange of electronic transport documents (mandatory from 1 September 2026), mostly logins; not a TMS", niches: [ru-freight-carriers-tms]}
+  логист про: {reason: "a TMS platform for shippers with a carrier base - another segment", niches: [ru-freight-carriers-tms]}
+  atrucks: {reason: "a freight procurement platform for shippers - another segment", niches: [ru-freight-carriers-tms]}
+  roolz: {reason: "a freight exchange, like ATI (not measured)", niches: [ru-freight-carriers-tms]}
+  курьерист: {reason: "a courier company, not software", niches: [ru-courier-routing]}
 
 # Phrases that look ambiguous but are kept in the sums. Documentation only; `ru_report` does not read this key.
 ws_caveats:

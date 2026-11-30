@@ -39,8 +39,8 @@ The pipeline then answers, for every niche:
 |---|---|
 | **Do people search for it, and is that growing?** | Google Ads volume, CPC and 4 years of history (DataForSEO), Google Trends with brand anchors, autocomplete |
 | **Is supply fragmented, or does one player own it?** | App Store ratings, Google Play installs, Capterra and Shopify App Store reviews: leader's share, number of real players |
-| **Do customers pay?** | In-app purchase prices, B2B list prices, top-grossing charts, businesses for sale with revenue (Flippa, TinySeed, YC, Product Hunt) |
-| **Is there demand outside search?** | YouTube interest, subreddit activity, how fast new apps gain ratings, whether new entrants survive |
+| **Do customers pay?** | In-app purchase prices, B2B list prices, top-grossing charts, businesses sold with a verified P&L (Empire Flippers), TinySeed, YC, Product Hunt |
+| **Is there demand outside search?** | YouTube interest, subreddit activity, Hacker News launches and questions, startup job postings, how fast new apps gain ratings, whether new entrants survive |
 | **What do buyers complain about?** | Reddit posts and comments classified by an LLM: who is looking for a tool, who is switching from what to what, price objections, with quotes |
 | **Can it reach my income goal?** | Paying customers needed for your target net income, and what share of the niche that is |
 
@@ -64,6 +64,8 @@ nf run all                     # stages without a key or tool are skipped, not f
 
 Then open `reports/leaderboard.html`.
 
+Prefer a screen to a terminal? `nf ui` opens a local console in the browser (in Russian: reports, passports and the leaderboard are translated by the LLM when first opened, then cached): pick the markets, niche segment and tiers, pick the stages, press Run and watch each stage go from pending to running, done, skipped or failed with its live output, then read the scores and reports of that run.
+
 <details>
 <summary>More commands</summary>
 
@@ -72,6 +74,9 @@ nf list                        # every stage, in run order, with readiness
 nf run s3                      # one group
 nf run s5_capterra -- --help   # one stage with its own flags
 nf run s9_snapshot -- freeze   # freeze supply today; later: refresh, then diff
+nf profile west-b2b --markets us,ww --side b2b-smb,b2b-mid   # a filtered run with its own outputs
+nf -p west-b2b run all         # run under that profile
+nf ui                          # the local web console (http://127.0.0.1:8765)
 nf setup node                  # install the Google Play scraper for Node-based stages
 ```
 
@@ -86,7 +91,7 @@ flowchart LR
     subgraph D["Demand"]
         S3["S3 · search volume, CPC,<br/>48-month history"]
         S4["S4 · Google Trends<br/>with brand anchors"]
-        S8["S8 · YouTube, subreddits,<br/>app velocity, Google Play"]
+        S8["S8 · YouTube, subreddits, Hacker News,<br/>app velocity, Google Play"]
     end
 
     subgraph S["Supply"]
@@ -110,20 +115,21 @@ Every stage is a separate command. Every external response is cached in the work
 
 | Group | What it does |
 |---|---|
-| `s0` | Universe of existing products: App Store top-grossing, Google Play, Product Hunt, YC, Flippa, TinySeed, WordPress.org, Shopify App Store |
+| `s0` | Universe of existing products: App Store top-grossing, Google Play, Product Hunt, YC, Empire Flippers, TinySeed, WordPress.org, Shopify App Store, BetaList, Product Radar (Russian launches), Kickstarter |
 | `s1` | Niche catalog report; coverage: how much of the universe your niches explain |
 | `s2` | Query validation with autocomplete (Wordstat for Russia) |
 | `s3` | Search demand quick filter and an automatic shortlist |
 | `s4` | Trend depth: Google Trends with broad and brand anchors |
 | `s5` | Supply depth: App Store, Capterra, Shopify; pricing; businesses for sale |
-| `s8` | Demand outside search: YouTube, subreddits, app velocity, Google Play, hh.ru |
+| `s8` | Demand outside search: YouTube, subreddits, app velocity, Google Play, hh.ru, Hacker News (Show HN, Ask HN, "Who is hiring?") |
 | `s9` | Supply over time: snapshots and diffs, new-entrant survival |
 | `s10` | Buyer voice from Reddit |
 | `s6` | Score, gates, verdicts, path to goal, passports |
 | `s7` | HTML leaderboard |
+| `info` | Separate cohort for micro info products sold through short video and Telegram: topics by Wordstat demand (topic-free intent words, LLM-sorted), YouTube autocomplete ideas, Shorts metrics (views, room for newcomers, Telegram funnels, offers), its own score and report |
 | `ru` | Optional Russian B2B module: software registry, public procurement, Bitrix24 Market, hh.ru, Wordstat |
 
-Inputs, outputs, keys and cost of each of the 55 stages: [docs/stages.md](docs/stages.md).
+Inputs, outputs, keys and cost of each of the 63 stages: [docs/stages.md](docs/stages.md).
 
 ## What you get
 
@@ -133,6 +139,7 @@ Inputs, outputs, keys and cost of each of the 55 stages: [docs/stages.md](docs/s
 | `reports/passports/<niche>.md` | A one-page brief per niche, in the sections shown below |
 | `reports/S3-quick-filter.md` | Search demand for all niches, gates, data-quality flags, the shortlist |
 | `reports/S10-reddit-voice.md` | Pain themes with quotes, switching map ("from X to Y"), brand share of voice |
+| `reports/S0-kickstarter.md` | Kickstarter subcategories by money pledged in the last 12 months, success rates, top projects |
 | `reports/S6-path-to-goal.md` | Price, paying customers needed, share of the niche, required position, grade |
 | `data/out/*.csv` | Every measurement as a table, for your own analysis |
 
@@ -175,8 +182,10 @@ Every key is optional. A stage whose key is missing is skipped with a message sa
 | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Search volume, CPC and 48-month history (S3) | Pay-as-you-go; about $0.09 per request of up to 1,000 keywords per location |
 | `LLM_API_KEY` (+ `LLM_BASE_URL`, `LLM_MODEL`) | Reddit classification (S10); any OpenAI-compatible endpoint | With DeepSeek, about $0.5 for 8,000 posts and comments |
 | `YANDEX_API_KEY` | Wordstat (Russian module) | Free quota of 100 requests per hour |
+| `YOUTUBE_API_KEY` | Short-video metrics for the info cohort (`info_youtube`) | Free quota of 10,000 units per day (about 90 one-phrase topics) |
+| `PRODUCTHUNT_TOKEN` | Product Hunt launches through the official API (`s0_producthunt`) | Free developer token; a complexity limit per 15 minutes |
 
-Everything else is free: iTunes Search and RSS, Google Play (through Node), Google Trends (through `trendspy`), autocomplete, WordPress.org, Shopify App Store, Capterra and GetApp pages, the Arctic Shift Reddit archive, YC, Product Hunt, Flippa, TinySeed.
+Everything else is free: iTunes Search and RSS, Google Play (through Node), Google Trends (through `trendspy`), autocomplete, WordPress.org, Shopify App Store, Capterra and GetApp pages, the Arctic Shift Reddit archive, YC, Empire Flippers (JSON API), TinySeed, BetaList, Product Radar, Kickstarter (Web Robots dumps), Hacker News (Algolia API).
 
 Optional tools: Node.js 18+ for Google Play stages (`nf setup node`), and `curl` for sites that refuse Python clients.
 
@@ -194,7 +203,9 @@ my-research/
 ├── data/
 │   ├── cache/       every external response: re-runs are free and work offline
 │   └── out/         every measurement as CSV / JSON
-└── reports/         leaderboard.html, passports, stage reports
+├── reports/         leaderboard.html, passports, stage reports
+├── profiles/<name>/ filtered runs: profile.yaml, their own data/out/ and reports/
+└── logs/ui/         run history of nf ui
 ```
 
 Set `as_of: YYYY-MM-DD` in `nf.yaml` to reproduce an earlier run from cache.
@@ -207,6 +218,8 @@ Set `as_of: YYYY-MM-DD` in `nf.yaml` to reproduce an earlier run from cache.
 
 **Markets.** `markets: [us, ww]` measures the US and worldwide demand pools. Adding `ru` enables the Russian module. Some Russian sources refuse foreign IP addresses: set `NF_PROXY_RU` to route only those requests through a proxy. `HTTPS_PROXY` applies to everything.
 
+**Filtered runs.** A run profile measures part of the catalog: only the western markets, only Russia, only B2B niches, only some tiers. Its outputs and reports go to `profiles/<name>/`, so the full leaderboard stays as it is, while settings, config, keys, raw dumps and the cache are shared, so a profile never pays twice for a call the full run made. A new profile starts from a copy of the full run's `data/out/` for its niches, which lets it rescore (S6, S7) at once. Percentiles are taken within the B2B or B2C segment, so a B2B-only profile gives the same B2B scores as the full run; a profile without the `us` market has no demand signal in the S6 score, so read the Russian leaderboard (`s6_ru`) there.
+
 ## Documentation
 
 | Document | For |
@@ -217,12 +230,12 @@ Set `as_of: YYYY-MM-DD` in `nf.yaml` to reproduce an earlier run from cache.
 
 ## Responsible use and known limits
 
-Some stages read public web pages: Capterra, GetApp, Flippa, Product Hunt, the Shopify App Store and Google Play. Requests are cached, spaced out and identified. Check each site's terms before you run those stages, and keep your request volume modest. You are responsible for how you use the data. This repository does not redistribute scraped data.
+Some stages read public web pages: Capterra, GetApp, the Shopify App Store, Google Play, BetaList and Product Radar. Requests are cached, spaced out and identified. Check each site's terms before you run those stages, and keep your request volume modest. You are responsible for how you use the data. This repository does not redistribute scraped data.
 
 Sites change. Here is what is reachable today:
 
-- **Product Hunt** answers automated clients with a Cloudflare challenge. `s0_producthunt` stops after three refusals and explains how to supply `data/raw/ph_top.csv` by hand.
-- **Flippa** listings no longer embed structured data. Titles come from URL slugs, and traffic fields are empty.
+- **Product Hunt** web pages answer automated clients with a Cloudflare challenge, so `s0_producthunt` uses the official API with a free token. The API terms restrict commercial use without permission from Product Hunt.
+- **Flippa** answers with a Cloudflare challenge too and has no API, so its stage was removed. Empire Flippers (open JSON API) replaces it in the universe and the passports, but not in the score; see methodology section 7.2.
 - **G2** blocks scraping, and **Smart Ranking** has no fetcher. Both can be imported from your own CSV; see the `s0_merge` docstring.
 
 ## Contributing

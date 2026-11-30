@@ -6,7 +6,8 @@ Score = demand 30 + growth 20 + fragmentation 25 + deals 15 + switching 10, time
 - fragmentation: 10 * (1 - brand HHI) + 5 * competition-index percentile
   + 5 * players percentile + 5 * (1 - top-3 share) (players / top-3 come from App Store, Capterra or Shopify;
   when the supply proxy is weak (NA) the last two are neutral 50%);
-- deals: 15 * percentile of flippa_with_revenue*3 + tinyseed*2 + ph_12m + yc + topgrossing_us;
+- deals: 15 * percentile of tinyseed*2 + ph_12m + yc + topgrossing_us (the marketplace term was dropped on 2026-11-20:
+  Flippa blocks automated clients and Empire Flippers has too few software listings; methodology section 7.2);
 - switching: 4 * self_serve + 3 * monthly + 1 * 0.5 (import, unmeasured) + 2 * (2 - lock_in) / 2.
 Percentiles are taken within a segment (B2C + prosumer / B2B), not across the whole cohort. Trend: +5% / -5% for UP / DOWN
 by Keyword Planner and again by Google Trends.
@@ -14,8 +15,11 @@ Search volume is taken from the clean base year (demand_2023 column) when Keywor
 (or a Q:step2025 / Q:hump2024 flag is set) and Google Trends does not confirm it (FLAT / DOWN); flag D:2023-base.
 
 Gates (any failure = red): G3 platform_risk = 2; G5 feasibility score >= 2; S5 supply concentration (top-1 > 50% or too few
-players) - PASS when the Google Play leader holds <= 50% with >= 8 players above 100k installs (PASS:android); unmeasured
-supply passes only with a manual supply estimate (PASS*).
+players) - for B2C / prosumer niches PASS when the Google Play leader holds <= 50% with >= 8 players above 100k installs
+(PASS:android; B2B products are not bought in app stores, so a second store is no second signal for them); unmeasured
+supply passes only with a manual supply estimate (PASS*, flag S5:manual); without one it fails S5:unmeasured. A gate that
+s5_merge settled from the bounds of an incomplete Capterra category is flagged S5:partial; its top-3 point is neutral,
+as for NA, and so is its players point unless the player count is exact (every unread product under 100 reviews).
 
 Verdict: gates failed -> red; otherwise green when score >= nf.yaml `verdict.green_min_score` (default 70), else yellow.
 `verdict` in config/overrides.yaml for a niche replaces the automatic green/yellow. The reason is written to `verdict_note`.
@@ -69,13 +73,20 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
     green_min = float(ws.setting("verdict.green_min_score", 70))
     quick = _read(_need(ws.out("metrics_quick.csv"), "run the S3 stages first"), "id")
     rows = list(csv.DictReader(open(_need(ws.out("supply_deep.csv"), "run the S5 stages first"), encoding="utf-8")))
+    scope = nf_niches.scope_ids(ws)
+    if scope is not None:
+        # A run profile scores only its own niches, so the percentiles are those of its cohort even when the S5 output
+        # was seeded from the full run and not measured again.
+        rows = [r for r in rows if r["niche_id"] in scope]
     # S8 -> S5 gate "second platform": the App Store is one concentration signal; when the iOS top-1 holds > 50% but the
     # Google Play US leader holds <= 50% with >= 8 players above 100k installs, the market is not a monopoly: gate = PASS:android.
+    # B2C / prosumer only (2026-11-22): for a B2B niche the app stores are a fallback proxy, and the control
+    # ctrl-website-builder (App Store top-1 56%) passed through Google Play on mobile site-builder apps.
     off = _read(ws.out("offsearch.csv"), "niche_id")
     for r in rows:
         o = off.get(r["niche_id"], {})
         gp_top1, gp_players = f(o.get("gp_us_top1_share")), f(o.get("gp_us_players_100k"))
-        if r["gate_s5"] == "FAIL:top1" and gp_top1 is not None and gp_top1 <= 0.5 and (gp_players or 0) >= 8:
+        if r["gate_s5"] == "FAIL:top1" and r["side"] in ("b2c", "prosumer") and gp_top1 is not None and gp_top1 <= 0.5 and (gp_players or 0) >= 8:
             r["gate_s5"] = "PASS:android"
     # New-entrant survival in the App Store (s9_entrants): flags E:churn / E:traction, weights untouched.
     ent = _read(ws.out("entrant_survival.csv"), "niche_id")
@@ -93,7 +104,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         r["_yoy"], r["_mom"], r["_cagr"] = f(q.get("us_yoy")), f(q.get("us_momentum")), f(q.get("us_cagr_3y"))
         r["_comp"] = f(r["comp_idx"])
         r["_players"] = f(r["supply_players"])
-        r["_deals"] = 3 * f(r["flippa_rev"], 0) + 2 * f(r["tinyseed"], 0) + f(r["ph_12m"], 0) + f(r["yc"], 0) + f(r["topgross_us"], 0)
+        r["_deals"] = 2 * f(r["tinyseed"], 0) + f(r["ph_12m"], 0) + f(r["yc"], 0) + f(r["topgross_us"], 0)
     # Percentiles within the segment (B2C+prosumer / B2B): volumes, player counts and deals are not comparable across segments
     # by construction (B2C queries run ~10x larger, App Store top-grossing exists only for B2C).
     keys = ("_dem", "_yoy", "_mom", "_cagr", "_comp", "_players", "_deals")
@@ -111,7 +122,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         # growth 20
         s_gr = 10 * pct(cohort["_yoy"], r["_yoy"]) + 5 * pct(cohort["_mom"], r["_mom"]) + 5 * pct(cohort["_cagr"], r["_cagr"])
         # fragmentation 25
-        supply_na = r["gate_s5"] in ("NA", "NA:proxy")
+        supply_na = r["gate_s5"].startswith("NA")   # NA, NA:proxy, NA:nodata
         s_fr = 10 * (1 - f(r["hhi_brand"], 0.5)) + 5 * pct(cohort["_comp"], r["_comp"])
         s_fr += (2.5 + 2.5) if supply_na else (5 * pct(cohort["_players"], r["_players"]) + 5 * (1 - f(r["supply_top3_share"], 0.5)))
         # deals 15
@@ -143,11 +154,13 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         flags = []
         if r["gate_s5"] == "PASS:android":
             flags.append("S5:android")
+        if r.get("supply_partial") == "1":   # the gate came from the bounds of an incomplete Capterra category (s5_merge)
+            flags.append("S5:partial")
         if int(r["expertise_flag"] or 0):
             flags.append("G4:expertise")
         if m.get("platform_risk") == 1:
             flags.append("P1:platform-partial")
-        if supply_na:
+        if s5 == "PASS*":   # only a niche with a manual estimate; unmeasured supply without one fails S5:unmeasured above
             flags.append("S5:manual")
         if r["_dem_flag"]:
             flags.append(r["_dem_flag"])

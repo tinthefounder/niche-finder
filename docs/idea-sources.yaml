@@ -4,12 +4,13 @@
 #
 # Entry fields:
 #   group     launch | funding | community | crowdfunding | hiring | vc_portfolio | patents | m_and_a | store | search | ru_registry
+#             | gov_stats | web | ads | oss | regulation | info_market
 #   geo       global | ru | both
 #   role      discovery  - new entities for the universe (stage group s0)
 #             evaluation - a metric for a niche (s5 / s8 / s6)
 #             voice      - buyer / builder voice (s10)
 #             trend      - dynamics over time (s4 / s9)
-#   stages    pipeline stage groups the signal goes to (s0 universe, s4 trends, s5 supply depth, s6 score/ceiling,
+#   stages    pipeline stage groups the signal goes to (s0 universe, s4 trends, s5 supply depth, s6 score/ceiling, info cohort,
 #             s8 demand outside search, s9 supply over time, s10 buyer voice)
 #   feeds     the columns / files the source fills (or would fill)
 #   freshness realtime | daily | weekly | monthly | quarterly | static - how fast new data appears
@@ -35,6 +36,12 @@ groups:
   store: "App and plugin stores - supply and concentration (proven)"
   search: "Search demand - volumes, CPC, trend"
   ru_registry: "Russian registries and open government data - Russian B2B branch"
+  gov_stats: "Official business statistics - how many buyers of a kind exist (the who of a B2B niche)"
+  web: "Web footprint - how old competitors' sites are, who went quiet, how much traffic they get"
+  ads: "Ad libraries and ad-account forecasts - acquisition cost and who pays for traffic"
+  oss: "Open source - free substitutes that cap willingness to pay"
+  regulation: "Regulations - compliance deadlines that create demand before it shows in search"
+  info_market: "Paid information products - whether people pay for knowledge on a topic"
 
 sources:
 
@@ -59,24 +66,24 @@ sources:
     adapter: s0_producthunt
     priority: P2
     access:
+      - method: graphql
+        endpoint: "https://api.producthunt.com/v2/api/graphql  posts(featured: true, order: VOTES, postedAfter, postedBefore, first: 20)"
+        auth: "developer token PRODUCTHUNT_TOKEN (free, register an application at producthunt.com/v2/oauth/applications)"
+        cost: $0
+        limits: "query complexity <= 6,250 / 15 min; s0_producthunt waits for the reset on a rate-limit answer; the API terms restrict commercial use without permission from Product Hunt"
+        probe: {date: 2026-11-20, http: 200, note: "first run of s0_producthunt: 1,056 unique featured posts over 12 months (votes 213-1,496, all with topics); one rate-limit wait of ~8 min"}
       - method: html_ssr
         endpoint: "https://www.producthunt.com/leaderboard/{monthly|weekly}/{y}/{m}/all"
         auth: none
         cost: $0
-        limits: "~1.5 s between pages; 612 KB per page; JSON inside the HTML (regex on __typename:Post)"
-        probe: {date: 2026-09-20, http: 200, note: "works, same as on 2026-09-15; monthly and weekly leaderboards"}
+        limits: "Cloudflare JavaScript challenge; a browser User-Agent does not help, only a real browser would"
+        probe: {date: 2026-11-17, http: 403, note: "'Just a moment...' on every page; 200 on 2026-09-20"}
       - method: atom
         endpoint: "https://www.producthunt.com/feed  (?category=<topic-slug>)"
         auth: none
         cost: $0
         limits: "50 latest posts; has title, tagline, published, link; no votes and no topics"
         probe: {date: 2026-09-20, http: 200, note: "44 KB, 50 entries, the freshest - a daily pulse"}
-      - method: graphql
-        endpoint: "https://api.producthunt.com/v2/api/graphql"
-        auth: "developer token (free, register an application at producthunt.com/v2/oauth/applications)"
-        cost: $0
-        limits: "query complexity <= 6,250 / 15 min; posts(topic, postedAfter) + votesCount, commentsCount, makers, topics"
-        probe: {date: 2026-09-20, http: 401, note: "invalid_oauth_token without a token - expected; with a token it gives an exact slice by topic and date"}
       - method: html_ssr
         endpoint: "https://www.producthunt.com/topics/<slug>"
         auth: none
@@ -87,7 +94,8 @@ sources:
       - "Votes are bought or inflated; the signal is the number of launches and repeats, not votes"
       - "Biased toward AI wrappers and dev tools; SMB B2B verticals are poorly represented"
       - "Up to 4 topics per post, labelled by the authors - matching to a niche needs regexes (deal_keywords.yaml)"
-    plan: "Add the Atom feed as a daily pulse (a weekly delta of what launched per topic) and GraphQL for an exact per-topic slice once a token is available"
+      - "Since November 2026 the web pages answer automated clients with a Cloudflare challenge (leaderboards checked; the feed and topic pages are likely the same): use the API"
+    plan: "Done (2026-11-20): s0_producthunt reads the GraphQL API (top 60 featured posts a month and top 20 a week, 12 months). Next: a per-topic slice (posts(topic: ...)) for shortlisted niches"
 
   - id: product_radar
     name: Product Radar (RU)
@@ -99,15 +107,15 @@ sources:
       - "Russian-language launches: name, description, category, awards (product of the week / month), number of comments"
       - "categories 'looking for a partner / investor / mentor' - who has not found a model yet"
       - "slices ?groupby=week|month|year|base - what won in a category over a period"
-    stages: [s0]
-    feeds: ["data/out/universe.csv (source=productradar, rising, geo=ru)"]
+    stages: [s0, s5]
+    feeds: ["data/out/universe.csv (source=productradar, rising, geo=ru)", "data/out/deals.csv: productradar_12m (passport, not scored)"]
     freshness: daily
-    status: planned
-    adapter: null
+    status: in_pipeline
+    adapter: s0_productradar
     priority: P2
     access:
       - method: html_ssr
-        endpoint: "https://productradar.ru/category/<cat>/<subcat>/?groupby=month|year|base"
+        endpoint: "https://productradar.ru/wp-admin/admin-ajax.php  POST action=more-handler&next_period=<months back>&next_page=<n>&group_by=month (15 cards per page); also https://productradar.ru/category/<cat>/<subcat>/?groupby=month|year|base"
         auth: none
         cost: $0
         limits: "WordPress theme vchunt; cards article.products__item: card__title, card__description, awards, comments; the product post type is hidden from REST"
@@ -121,7 +129,7 @@ sources:
     caveats:
       - "Small volume (tens of launches a month) - weak as a source of niches, useful as an indicator of Russian competitors in a chosen niche"
       - "No revenue metrics; voting is done by platform residents"
-    plan: "Walk all categories with ?groupby=base (the whole base) once -> universe; then ?groupby=month every month"
+    plan: "Done (2026-11-17): s0_productradar reads the monthly feed through admin-ajax (action=more-handler, group_by=month; ~40 launches a month) over curl, because the TLS chain fails Python's check. Next: one walk of ?groupby=base for the full base"
 
   - id: betalist
     name: BetaList
@@ -132,23 +140,23 @@ sources:
     signals:
       - "products BEFORE launch (beta): name, tagline, topics - a window of 3-6 months before Product Hunt"
       - "density of beta submissions per topic - where new founders are heading"
-    stages: [s0]
-    feeds: ["data/out/universe.csv (source=betalist, rising)"]
+    stages: [s0, s5]
+    feeds: ["data/out/universe.csv (source=betalist, rising)", "data/out/deals.csv: betalist_12m (passport, not scored)"]
     freshness: daily
-    status: planned
-    adapter: null
+    status: in_pipeline
+    adapter: s0_betalist
     priority: P1
     access:
       - method: html_ssr
-        endpoint: "https://betalist.com/  and  https://betalist.com/topics/<slug>  (?page=N, cursor pagination)"
+        endpoint: "https://betalist.com/startups?page=N  (chronological, ~50 startups per page under day headings data-duplicate-id=day_<unix>); categories moved to /browse/<cat>/<sub>"
         auth: none
         cost: $0
         limits: "55 startups on the home page, 21 on a topic page; links /startups/<slug>, a card is name + tagline + topics; /feed and /startups -> 404"
-        probe: {date: 2026-09-20, http: 200, note: "227 KB home page, 111 KB topic; pagination exists (page=2, cursor)"}
+        probe: {date: 2026-11-17, http: 200, note: "/startups?page=N works (250-270 KB, 50 rows with name + tagline); /topics/* is gone, replaced by /browse/*"}
     caveats:
       - "Many 'ideas without a product'; ~50% never launch - that is a feature (it shows intentions), but mark them source_type=rising/pre in the universe"
       - "No numbers (votes / subscribers) in a card - only the fact and the date"
-    plan: "Walk topics x pages once a month; dedupe against Product Hunt by domain; in s5 add a betalist_12m column next to ph_launches_12m"
+    plan: "Done (2026-11-17): s0_betalist walks /startups?page=N newest first for 12 months (~110 pages, ~5,300 startups); s5_deals counts betalist_12m per niche. Next: dedupe against Product Hunt by domain"
 
   - id: launching_next
     name: Launching Next
@@ -416,11 +424,11 @@ sources:
       - "Ask HN 'is there a tool for / how do you handle X' -> pain without a product (voice)"
       - "dynamics of niche mentions per month (points, num_comments) -> interest of the technical audience"
       - "'Who is hiring?' / 'Who wants to be hired?' - monthly threads (see hn_who_is_hiring)"
-    stages: [s0, s8, s10]
-    feeds: ["data/out/universe.csv (source=hn:show, rising)", "data/out/offsearch.csv: hn_show_12m, hn_ask_12m (idea)", "a Reddit-voice-like corpus for s10 (idea)"]
+    stages: [s8]
+    feeds: ["data/out/hn_niche.csv, data/out/hn_matches.csv", "data/out/offsearch.csv: hn_posts_12m, hn_show_12m, hn_ask_12m, hn_trend (flags HN:up / HN:down / HN:asks)"]
     freshness: realtime
-    status: planned
-    adapter: null
+    status: in_pipeline
+    adapter: s8_hn_mentions
     priority: P1
     access:
       - method: api
@@ -436,9 +444,10 @@ sources:
         limits: "official API: comment tree by id; no search"
         probe: {date: 2026-09-20, http: 200, note: "topstories.json open"}
     caveats:
+      - "Algolia matches words loosely by default ('dog grooming' -> 341 stories, 3 relevant): use a quoted phrase, typoTolerance=false and restrictSearchableAttributes=title"
       - "The audience is developers; B2C niches (gardeners, churches, tattoo) are barely represented -> NA, not 0"
       - "Full text catches homonyms ('church' in a non-religious sense) - the same traps as in query generation; a stop-context list per niche is needed"
-    plan: "For the category queries of each shortlisted niche count Show HN / Ask HN over 12 and 36 months plus a trend; pain-bearing Ask HN threads can join the s10 corpus next to Reddit (same LLM classifier)"
+    plan: "Done (2026-11-17): s8_hn_mentions searches the Latin coverage phrases of each shortlisted niche as exact phrases in titles of Show HN + Ask HN posts (typoTolerance=false, restrictSearchableAttributes=title) and keeps titles that match the niche regex. Plain stories and post bodies were tried and dropped: about 9 in 10 hits were homonyms. Next: pain-bearing Ask HN threads into the s10 corpus"
 
   - id: reddit
     name: Reddit (Arctic Shift + subredditstats)
@@ -466,8 +475,114 @@ sources:
         cost: $0
         limits: "403"
         probe: {date: 2026-09-17, http: 403, note: "dead end"}
-    caveats: ["Reddit is US / English; for Russian-language voice use otzovik / VK / Telegram / 4PDA by hand for 1-2 niches"]
+    caveats: ["Reddit is US / English; Russian-language voice: app reviews of the RU App Store and Google Play (s10_ru_reviews_*), Otvety Mail.ru probed and thin (otvet_mail_ru); otzovik / VK / Telegram / 4PDA by hand"]
     plan: "Add 'buyer' subreddits (r/smallbusiness, r/Entrepreneur, r/SaaS) to the markers of 'which tool do you use for X' - partly present in the reddit term list already"
+
+  - id: otvet_mail_ru
+    name: Otvety Mail.ru (Q&A)
+    group: community
+    geo: ru
+    url: https://otvet.mail.ru
+    role: [voice]
+    signals: ["s10: Russian 'which app / program for X' questions and their answers - seeking, complaints, products named; mass B2C audience"]
+    stages: [s10]
+    feeds: ["planned: Russian Q&A documents for the S10 corpus"]
+    freshness: daily
+    status: planned
+    adapter: null
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://otvet.mail.ru/api/topic/question/<id> ; /api/topic/answers/<id> (the site's own JSON, used by its Nuxt front end)"
+        auth: none
+        cost: $0
+        limits: "unofficial, may change without notice; old questions are served too (id 45.7 M = 2010, 230 M = 2022, 270 M = November 2026)"
+        probe: {date: 2026-11-20, http: 200, note: "question and answers (replies, best_replies) as JSON without a key"}
+      - method: api
+        endpoint: "https://otvet.mail.ru/api/topic/search?text=...&sort=rel&limit=20&offset=N"
+        auth: none
+        cost: $0
+        limits: "without sort=rel the results are recent posts barely related to the query; with it the first 2 pages are relevant, deeper pages fall back to recent noise"
+        probe: {date: 2026-11-20, http: 200, note: "'prilozhenie dlya ucheta raskhodov' -> 'Posovetuyte prilozhenie dlya vedeniya ucheta dokhodov i raskhodov' (2024) and similar"}
+      - method: serp
+        endpoint: "DataForSEO Google SERP 'site:otvet.mail.ru <query>'"
+        auth: "DataForSEO login"
+        cost: "not needed: sort=rel finds the same questions for free"
+        limits: "Google in DataForSEO rejects location_code 2643 (Russia)"
+        probe: {date: 2026-11-20, http: 200, note: "40501 Invalid Field: 'location_code'"}
+    caveats:
+      - "Relaunched by VK in May 2025, 38.6 M monthly users (Mediascope, January 2025); a young mass audience"
+      - "Thin recent signal (probe 2026-11-20, 6 niches, RU category/problem queries, first 3 pages, query words in the title): 36-128 relevant questions per niche over all years, mostly 2008-2020; since 2023 - budgeting 20, calories 30, workout log 16, shift scheduling 10, landlords 3, auto repair 2"
+      - "Yandex Q is read-only since June 2023: an archive, no fresh voice"
+    plan: "Not worth a stage for now: Russian B2C voice is covered by app reviews (thousands per niche), and Otvety is nearly empty for B2B. Revisit only as a qualitative block (questions, recommended products) for B2C or info-product topics"
+
+  - id: x_twitter
+    name: X (Twitter) API v2
+    group: community
+    geo: global
+    url: https://x.com
+    role: [voice, trend]
+    signals:
+      - "Counts: All - the number of posts that match a query per day or hour over the full archive (since 2006) -> a possible third trend source next to Google Trends and YouTube (s4)"
+      - "'is there a tool for / can anyone recommend X' posts -> buyer voice (s10)"
+    stages: [s4, s10]
+    feeds: []
+    freshness: realtime
+    status: paid
+    adapter: null
+    priority: none
+    access:
+      - method: api
+        endpoint: "https://api.x.com/2/tweets/counts/all?query=...&granularity=day (Counts: Recent = /counts/recent, last 7 days)"
+        auth: "bearer token of an X developer app; prepaid credits in the Developer Console"
+        cost: "$0.010 per request (Counts: All), $0.005 per request (Counts: Recent)"
+        limits: "pay-per-use since 2026-02-06, no monthly fee; how many days one page of counts covers was not checked, so the cost of a multi-year series per query is unknown"
+        probe: {date: 2026-11-21, http: 401, note: "keyless: 'Unauthorized'"}
+      - method: api
+        endpoint: "https://api.x.com/2/tweets/search/recent?query=... (search/all = full archive)"
+        auth: "bearer token of an X developer app; prepaid credits"
+        cost: "$0.005 per post read (a page of 100 posts = 100 reads)"
+        limits: "2 or 3 M post reads per monthly billing cycle (the official pages disagree)"
+        probe: {date: 2026-11-21, http: 401, note: "keyless: 'Unauthorized'"}
+    caveats:
+      - "Counts count every match of the query operators (exact phrase, lang:, -is:retweet); homonyms cannot be filtered out afterwards by a niche regex (on HN about 9 in 10 title hits were homonyms), and bots and news spikes add noise. Fit only for unambiguous phrases"
+      - "Buyer voice is weaker than Reddit, which is free and has long 'which tool do you use' threads; X posts are short, with much marketing. 500 posts per niche = about $2.5"
+      - "Blocked in Russia since March 2022; the Russian-speaking audience is small and leans to politics and crypto. No use for the RU market or the info cohort"
+      - "Prices from docs.x.com/x-api/getting-started/pricing as read on 2026-11-21; check the Developer Console before paying"
+    plan: "Declined by the owner (2026-11-21). The only part worth a stage would be Counts: All as a third trend source for English software niches: a manual exp stage over the shortlist anchors, admitted to the score only if it agrees with Google Trends on the control niches"
+
+  - id: threads
+    name: Threads (Meta Threads API)
+    group: community
+    geo: both
+    url: https://www.threads.com
+    role: [voice]
+    signals:
+      - "keyword search of public posts (text, author, date) -> a sample of texts for buyer voice, or for info-topic supply: Russian-speaking authors who lead readers to Telegram"
+    stages: [s10]
+    feeds: []
+    freshness: realtime
+    status: manual
+    adapter: null
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://graph.threads.net/v1.0/keyword_search?q=...&search_type=TOP|RECENT&search_mode=KEYWORD|TAG&since=...&until=...&limit=100"
+        auth: "Threads user access token of a Meta app; public posts only after Meta app review grants threads_keyword_search, before that the search covers only the authenticated user's own posts"
+        cost: $0
+        limits: "2,200 queries per user per rolling 24 h, shared across apps (queries with no results do not count); limit <= 100 posts, no pagination cursor documented; since >= 2023-07-05; results carry no like, reply, repost or view counts (only has_replies) and there is no count or volume endpoint; an empty array for keywords Meta deems sensitive"
+        probe: {date: 2026-11-21, http: 400, note: "keyless: OAuthException 190 'Invalid OAuth 2.0 Access Token'"}
+      - method: manual
+        endpoint: "https://www.threads.com/search?q=..."
+        auth: "a Threads account (Instagram login); in Russia only through a VPN"
+        cost: $0
+        limits: "by hand in a browser; reading results by script was not tried"
+        probe: {date: 2026-11-21, http: 200, note: "the search page loads (650 KB)"}
+    caveats:
+      - "The API cannot measure demand or reach: no engagement counts and no volume series, only a sample of texts"
+      - "Meta is designated extremist in Russia and Instagram is blocked there, so the Russian-speaking audience uses a VPN"
+      - "Facts from the Meta developer docs (keyword-search, retrieve-posts) as read on 2026-11-21"
+    plan: "Not a stage for now. First search 5-10 topics from info_topics.yaml by hand in Threads; apply for threads_keyword_search only if that shows a signal YouTube (info_youtube) lacks"
 
   # ══════════════════════════════════════════════════════════════════════════
   # CROWDFUNDING - pre-order as demand before the product
@@ -484,10 +599,10 @@ sources:
       - "share of successful projects and median pledged per subcategory -> 'where people pay in advance' (B2C hardware, board games, gadgets, accessories)"
       - "repeat campaigns of one team - a live segment"
     stages: [s0, s5]
-    feeds: ["data/out/universe.csv (source=kickstarter:<category>, proven-preorder)", "data/out/deals.csv: ks_projects_12m, ks_success_rate, ks_median_pledged (idea)"]
+    feeds: ["data/out/universe.csv (source=kickstarter:<category>, proven: successful with >= 200 backers)", "data/out/kickstarter_categories.csv, reports/S0-kickstarter.md", "data/out/deals.csv: kickstarter_12m, kickstarter_success_12m, kickstarter_pledged_12m (passport, not scored)"]
     freshness: monthly
-    status: planned
-    adapter: null
+    status: in_pipeline
+    adapter: s0_kickstarter
     priority: P2
     access:
       - method: bulk_dump
@@ -503,9 +618,10 @@ sources:
         limits: "Cloudflare from the probing IP"
         probe: {date: 2026-09-20, http: 403, note: "'Just a moment' - the live site is closed; the dumps are enough"}
     caveats:
+      - "The crawl under-samples failed projects: in the 2026-11-16 dump 79% of finished projects are successful, against ~40% in Kickstarter's own statistics"
       - "This is B2C hardware / games / design, not SaaS; empty for software niches - use only for niches with a physical product or to find an 'accessory -> companion app' pattern"
       - "A dump is a snapshot, not a history: a trend is built from a series of dumps (Web Robots keeps them since 2014, so a retrospective exists)"
-    plan: "Download 2 dumps a year apart, count per Technology / Design subcategory the number of projects, the share of successful ones, median pledged and YoY; the universe takes only successful projects with >= 200 backers"
+    plan: "Done (2026-11-17): s0_kickstarter takes one dump (2026-11-16: 107k records, 27k projects launched within 24 months) and compares launches by launch date, last 12 months vs the 12 before, instead of two dumps a year apart. The crawl under-samples failed projects (79% of finished ones are successful vs ~40% on Kickstarter): compare success rates between categories only"
 
   - id: indiegogo
     name: Indiegogo
@@ -568,10 +684,10 @@ sources:
       - "'Who wants to be hired?' (~580/month) - which technical people look for work in which domain (a weak but free proxy of talent supply)"
       - "'Freelancer? Seeking freelancer?' - demand for contractors by topic"
     stages: [s8]
-    feeds: ["data/out/offsearch.csv: hn_hiring_12m, hn_hiring_yoy (idea)"]
+    feeds: ["data/raw/hn_hiring.csv", "data/out/hn_hiring_niche.csv, data/out/hn_hiring_matches.csv", "data/out/offsearch.csv: hn_hiring_12m, hn_hiring_prev12m (flag HN:hiring)"]
     freshness: monthly
-    status: planned
-    adapter: null
+    status: in_pipeline
+    adapter: s8_hn_hiring
     priority: P1
     access:
       - method: api
@@ -583,7 +699,7 @@ sources:
     caveats:
       - "Postings are free text, a company describes itself in one line; matching to a niche needs the deal_keywords.yaml regexes + an LLM for disputed cases"
       - "Biased toward dev infrastructure and AI; vertical SMB SaaS appears but rarely - with 0 matches the value is NA"
-    plan: "Download 36 monthly threads, split into postings, match to niches -> a counter per year; top companies per niche go into the passport"
+    plan: "Done (2026-11-17): s8_hn_hiring reads 36 monthly threads through /items/<id> (one request each, ~11,400 postings), matches postings to niches by the s5_deals regexes and counts 12 months vs the 12 before. Next: an LLM pass for disputed matches (a nonprofit that hires is not a donor-CRM vendor)"
 
   - id: wellfound
     name: Wellfound (AngelList Talent)
@@ -924,20 +1040,22 @@ sources:
     role: [discovery, evaluation]
     signals: ["SaaS for sale with revenue / profit / price -> flippa_listings, flippa_with_revenue, max / median MRR per niche"]
     stages: [s0, s5]
-    feeds: ["data/out/universe.csv (source=flippa, transactions)", "data/out/deals.csv: flippa_*"]
+    feeds: []
     freshness: daily
-    status: in_pipeline
-    adapter: s0_flippa
-    priority: P2
+    status: blocked
+    adapter: null
+    priority: none
     access:
       - method: html_ssr
         endpoint: "https://flippa.com/search?filter[property_type]=saas&page[number]=N"
         auth: none
         cost: $0
-        limits: "SSR JSON in the HTML, 15 pages (382 listings on 2026-09-15)"
-        probe: {date: 2026-09-15, http: 200, note: "works"}
-    caveats: ["The low segment (MRR $100-5k), many 'built in a month, selling'; revenue is self-reported"]
-    plan: "Add the filters property_type=app|ecommerce for B2C niches; a snapshot every month for the listings trend"
+        limits: "Cloudflare JavaScript challenge; no official API"
+        probe: {date: 2026-11-17, http: 403, note: "'Just a moment...'; 200 with SSR JSON (382 listings) on 2026-09-15"}
+    caveats:
+      - "The low segment (MRR $100-5k), many 'built in a month, selling'; revenue is self-reported"
+      - "Was the 3x marketplace term of the deals score; dropped on 2026-11-20 together with that term (methodology section 7.2). s0_flippa was removed"
+    plan: "Not worth a headless browser: passing the challenge breaks the terms of the site and breaks often. By hand for the top-5 niches, like Acquire.com"
 
   - id: empire_flippers
     name: Empire Flippers (API)
@@ -950,22 +1068,23 @@ sources:
       - "multiple and 'days on market' per monetization type -> liquidity and exit price (the revenue ceiling)"
       - "listing_status For Sale / Sold / Under Offer -> deal speed per niche"
     stages: [s0, s5, s6]
-    feeds: ["data/out/universe.csv (source=ef, transactions)", "data/out/deals.csv: ef_listings, ef_median_profit, ef_multiple (idea)"]
+    feeds: ["data/raw/ef_listings.csv", "data/out/universe.csv (source=ef:software|ef:digital, transactions)", "data/out/deals.csv: ef_software, ef_software_sold, ef_median_profit, ef_median_multiple (passport, not scored)"]
     freshness: daily
-    status: planned
-    adapter: null
-    priority: P1
+    status: in_pipeline
+    adapter: s0_empireflippers
+    priority: P2
     access:
       - method: api
         endpoint: "https://api.empireflippers.com/api/v1/listings/list?limit=100&page=N"
         auth: none
         cost: $0
-        limits: "public JSON without a key; 2,878 listings = 29 pages of 100; the monetizations filter did not work via the query (check the syntax in the docs) - filter locally"
-        probe: {date: 2026-09-20, http: 200, note: "JSON, pagination.count=2878, P&L fields present; niche / industry are null (the niche is in public_title: '...in the Kitchenware Niche')"}
+        limits: "public JSON without a key; 29 pages of 100, ~34 KB per listing with monthly metrics (s0_empireflippers caches trimmed pages); the monetizations filter did not work via the query - filter locally"
+        probe: {date: 2026-11-20, http: 200, note: "count=2871 (2,688 sold, 162 for sale, 21 pending); fields include monetizations[], niches[] tags, customer_type, listing_multiple, first_listed_at"}
     caveats:
-      - "EF verifies the numbers - the best free source of real profit of small businesses; but SaaS is a minority (most are Amazon FBA / content / e-commerce)"
-      - "The niche is only in the title as text; match with the deal_keywords.yaml regexes over public_title + summary"
-    plan: "29 requests -> a CSV of listings; in the deals stage count ef_listings, ef_sold_12m, ef_median_profit, ef_multiple per niche; in the ceiling stage the median SaaS multiple is an anchor for the exit price"
+      - "EF verifies the numbers - the best free source of real profit of small businesses; but software is a small minority: 79 SaaS / app listings of 2,871 over 2014-2026, about ten a year (2026-11-20)"
+      - "Matching all listings is noise: 196 Amazon FBA sellers matched marketplace-seller-analytics because their summaries mention Amazon selling - they are customers of the niche, not players. Only software listings are counted per niche, and only 9 of 98 niches with keywords get a match"
+      - "Too thin to replace the 3x Flippa term in the deals score; shown in passports only"
+    plan: "Done (2026-11-20): s0_empireflippers -> software and digital listings into the universe, software matches per niche in deals.csv and passports (count, sold, median profit, median multiple). Next: the median SaaS multiple as the exit-price anchor of the ceiling stage"
 
   - id: quiet_light
     name: Quiet Light Brokerage
@@ -1101,13 +1220,13 @@ sources:
     group: store
     geo: both
     url: https://apps.apple.com
-    role: [discovery, evaluation, trend]
-    signals: ["top-grossing by genre (s0); number of apps, ratings, top-1 concentration, IAP prices (s5); rating accumulation speed (s8); snapshots (s9); survival of newcomers"]
-    stages: [s0, s5, s8, s9]
-    feeds: ["data/out/appstore_*.csv", "data/out/pricing_b2c*.csv", "data/out/appstore_velocity.csv", "data/out/entrant_survival.csv"]
+    role: [discovery, evaluation, trend, voice]
+    signals: ["top-grossing by genre (s0); number of apps, ratings, top-1 concentration, IAP prices (s5); rating accumulation speed (s8); snapshots (s9); survival of newcomers; s10: Russian reviews of the leading apps - unmet needs, quality complaints, switching"]
+    stages: [s0, s5, s8, s9, s10]
+    feeds: ["data/out/appstore_*.csv", "data/out/pricing_b2c*.csv", "data/out/appstore_velocity.csv", "data/out/entrant_survival.csv", "data/out/ru_reviews_*.csv|jsonl|json"]
     freshness: daily
     status: in_pipeline
-    adapter: [s0_appstore_top, s5_appstore, s5_appstore_metrics, s5_pricing_b2c, s8_appstore_velocity, s9_snapshot, s9_entrants]
+    adapter: [s0_appstore_top, s5_appstore, s5_appstore_metrics, s5_pricing_b2c, s8_appstore_velocity, s9_snapshot, s9_entrants, s10_ru_reviews_fetch]
     priority: P2
     access:
       - method: api
@@ -1116,7 +1235,13 @@ sources:
         cost: $0
         limits: "~20 requests/min; relevance - position <= 15 + config/appstore_relevance.yaml"
         probe: {date: 2026-09-16, http: 200, note: "5,542 apps in the snapshot"}
-    caveats: []
+      - method: api
+        endpoint: "https://itunes.apple.com/ru/rss/customerreviews/page=N/id=<trackId>/sortby=mostrecent/json"
+        auth: none
+        cost: $0
+        limits: "50 newest reviews a page, pages 1-10 (page 11 -> 400): at most 500 per app; an app without reviews has no `entry`"
+        probe: {date: 2026-11-20, http: 200, note: "50 Russian reviews per page with rating, version, date"}
+    caveats: ["Reviews: at most the 500 newest per app, so for big apps the window is days or weeks; written reviews lean negative - compare niches with each other, not with a fixed threshold"]
     plan: "-"
 
   - id: google_play
@@ -1124,13 +1249,13 @@ sources:
     group: store
     geo: both
     url: https://play.google.com
-    role: [discovery, evaluation, trend]
-    signals: ["US / RU top charts (s0); installs, ratings, leader <= 50% - the 'second platform' rule (s5 / s8); snapshots (s9)"]
-    stages: [s0, s5, s8, s9]
-    feeds: ["data/out/gplay_*.csv", "data/out/offsearch.csv"]
+    role: [discovery, evaluation, trend, voice]
+    signals: ["US / RU top charts (s0); installs, ratings, leader <= 50% - the 'second platform' rule (s5 / s8); snapshots (s9); s10: Russian reviews of the leading apps"]
+    stages: [s0, s5, s8, s9, s10]
+    feeds: ["data/out/gplay_*.csv", "data/out/offsearch.csv", "data/out/ru_reviews_*.csv|jsonl|json"]
     freshness: daily
     status: in_pipeline
-    adapter: [s0_gplay_top, s8_gplay_search, s8_gplay_filter, s8_gplay_details, s8_gplay_metrics, s9_gplay_refresh]
+    adapter: [s0_gplay_top, s8_gplay_search, s8_gplay_filter, s8_gplay_details, s8_gplay_metrics, s9_gplay_refresh, s10_ru_reviews_fetch]
     priority: P2
     access:
       - method: scraper
@@ -1139,7 +1264,13 @@ sources:
         cost: $0
         limits: "~30 min for a full refresh of 2,392 apps"
         probe: {date: 2026-09-16, http: 200, note: "works"}
-    caveats: []
+      - method: scraper
+        endpoint: "npm google-play-scraper reviews({appId, lang: 'ru', country: 'ru', sort: NEWEST, num})"
+        auth: none
+        cost: $0
+        limits: "~1 app/s with a pause; node helper gplay_reviews.mjs"
+        probe: {date: 2026-11-20, http: 200, note: "100 of 100 requested Russian reviews returned"}
+    caveats: ["Reviews: written reviews lean negative - compare niches with each other, not with a fixed threshold"]
     plan: "-"
 
   - id: shopify_app_store
@@ -1244,12 +1375,13 @@ sources:
     geo: global
     url: https://dataforseo.com
     role: [evaluation, trend]
-    signals: ["volume, CPC, competition_index, 48 months of history per keyword - the core of s3"]
+    signals: ["volume, CPC, competition_index, 48 months of history per keyword - the core of s3",
+              "s3_switch_intent: '<brand> alternative(s)', 'apps like <brand>', 'cancel <brand>' and the Russian equivalents for every brand query - switching and churn intent relative to brand demand (evidence, not in the score)"]
     stages: [s3, s4]
-    feeds: ["data/out/dfs_*.csv", "data/out/metrics_quick.csv"]
+    feeds: ["data/out/dfs_*.csv", "data/out/metrics_quick.csv", "data/out/switch_intent.csv", "data/out/switch_intent_kw.csv"]
     freshness: monthly
     status: in_pipeline
-    adapter: s3_dataforseo
+    adapter: [s3_dataforseo, s3_switch_intent]
     priority: P1
     access:
       - method: api
@@ -1257,7 +1389,7 @@ sources:
         auth: "DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD"
         cost: "$0.09/call up to 1,000 keywords"
         limits: "a positive balance is required"
-        probe: {date: 2026-09-16, http: 200, note: "works with a positive balance"}
+        probe: {date: 2026-11-23, http: 200, note: "s3_switch_intent finished on a verified account: $0.09 per batch with 24 months of history; brands with brackets are rejected (40501) and are now cleaned; two earlier accounts were paused (40201) or unverified (40104)"}
     caveats: ["Google Ads does not target Russia; a hump in 'X software' in 2024 and an acceleration of 'X app' in 2025-26 distort year-over-year comparisons (see the base-year setting of the metrics stage)"]
     plan: "-"
 
@@ -1400,7 +1532,7 @@ sources:
         cost: $0
         limits: "open"
         probe: {date: 2026-09-17, http: 200, note: "works"}
-    caveats: []
+    caveats: ["App pages carry no review texts (probe 2026-11-20): not a buyer-voice source"]
     plan: "-"
 
   - id: startpack
@@ -1408,20 +1540,944 @@ sources:
     group: ru_registry
     geo: ru
     url: https://startpack.ru
-    role: [evaluation]
-    signals: ["Russian SaaS catalogue by category - the Russian analogue of Capterra"]
-    stages: [s0]
+    role: [voice, evaluation]
+    signals: ["s10: Russian B2B reviews (rating, pros, cons, text) of the products listed per niche - unmet needs, quality complaints, switching; the voice app stores do not have for B2B"]
+    stages: [s10]
+    feeds: ["data/out/ru_reviews_*.csv|jsonl|json (store = startpack)"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s10_ru_reviews_fetch
+    priority: P1
+    access:
+      - method: html
+        endpoint: "https://startpack.ru/application/<code>/reviews?sort_by=date&sort_desc=desc&page=N (50 reviews a page, schema.org Review); /category/<slug>?page=N (products with review counts)"
+        auth: none
+        cost: $0
+        limits: "robots.txt allows these pages (it disallows /review/, /rest/, /goto/) and sets ai-input=yes, ai-train=no; the site is a JS front end, but these pages are rendered on the server; 1 request/s"
+        probe: {date: 2026-11-20, http: 200, note: "Bitrix24: 696 reviews, all 50 on page 1 from 2026; 2,228 products in the sitemap, 165 categories"}
+      - method: html
+        endpoint: "https://startpack.ru/category/..."
+        auth: none
+        cost: $0
+        limits: "403 at the earlier probe"
+        probe: {date: 2026-09-17, http: 403, note: "closed then"}
+    caveats:
+      - "Leans positive: vendors run review campaigns (bursts of same-day five-star reviews from new accounts); one product can be most of a niche's reviews"
+      - "Categories are broad and overlap, so products are mapped to niches by hand (config/startpack_map.yaml)"
+      - "B2B reviews accumulate slowly: the window is 36 months; in 24 months half of the B2B niches tried had fewer than 80 reviews"
+    plan: "Done (2026-11-20): a third store in s10_ru_reviews_*; percentiles within the B2C and B2B segments"
+
+  - id: vc_ru
+    name: vc.ru (Osnova)
+    group: community
+    geo: ru
+    url: https://vc.ru
+    role: [voice]
+    signals: ["entrepreneurs' posts and comments; in practice niche posts are mostly vendor SEO content - a supply signal, not buyer voice"]
+    stages: [s10]
     feeds: []
-    freshness: weekly
+    freshness: daily
+    status: planned
+    adapter: null
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://api.vc.ru/v2.10/search/posts?q=... (anonymous; params sorting, dateFrom, editorial)"
+        auth: none
+        cost: $0
+        limits: "unofficial; loose matching ('total' in the thousands for a niche query)"
+        probe: {date: 2026-11-20, http: 200, note: "'programma dlya fitnes kluba': 11 vendor posts from 2024 with 0 comments; long comment threads sit under general posts, not niche ones"}
+    caveats: ["Niche-specific posts are vendor content marketing; buyer comments are few"]
+    plan: "Not a buyer-voice source; maybe a supply signal (vendor content intensity, indie builders posting launches)"
+
+  # ══════════════════════════════════════════════════════════════════════════
+  # SEARCH PAGE, OFFICIAL STATISTICS, WEB HISTORY, ADS (added 2026-11-21)
+  # ══════════════════════════════════════════════════════════════════════════
+
+  - id: dataforseo_serp
+    name: DataForSEO SERP + Labs keyword difficulty
+    group: search
+    geo: global
+    url: https://dataforseo.com/apis/serp-api
+    role: [evaluation]
+    signals: ["who owns Google's first page for category queries: review directories, media listicles, stores, forums, the niche's own brands; AI Overview and local pack presence; keyword difficulty 0-100 - how a newcomer gets found and whether Google answers by itself"]
+    stages: [s5]
+    feeds: ["data/out/serp_ownership.csv", "data/out/serp_items.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s5_serp
+    priority: P1
+    access:
+      - method: api
+        endpoint: "serp/google/organic/live/advanced (top 10, US); dataforseo_labs/google/bulk_keyword_difficulty/live (up to 1,000 keywords per task)"
+        auth: "DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD"
+        cost: "about $0.002 per SERP page; $0.01 per difficulty task + $0.0001 per keyword; the 74 shortlisted niches x 3 queries = about $0.48"
+        limits: "a positive balance is required; the stage stops before paying when the balance is below 1.5x the estimate"
+        probe: {date: 2026-11-23, http: 200, note: "first full run on a verified account: 222 SERPs and one difficulty task, ~$0.40; organic results now come as google.com/goto redirects (domain read from the breadcrumb); 2 keywords answered 20000 with an empty task list and were charged; a 40104 appeared once mid-run and cleared"}
+    caveats: ["One snapshot of a page that changes daily and is personalised", "Brand match is by name in the domain: renamed or generic domains count as 'other'"]
+    plan: "Done (2026-11-23). R:ai-overview fires for 73 of 74 niches (AI Overview on 97% of queries) and no longer separates niches; a sharper test would be whether the overview cites the niche's brands"
+
+  - id: us_census_cbp
+    name: US Census County Business Patterns + Nonemployer Statistics (bulk files)
+    group: gov_stats
+    geo: global
+    url: https://www.census.gov/programs-surveys/cbp.html
+    role: [evaluation]
+    signals: ["establishments with employees per NAICS code (latest year and the year before), how many have under 20 employees, firms without employees (sole proprietors) - the real number of potential buyers for a one-industry B2B niche; passports turn 'payers needed' into a share of the industry"]
+    stages: [s8, s6]
+    feeds: ["data/out/who_counts.csv"]
+    freshness: static
+    status: in_pipeline
+    adapter: s8_who_counts
+    priority: P1
+    access:
+      - method: bulk
+        endpoint: "https://www2.census.gov/programs-surveys/cbp/datasets/<year>/cbp<yy>us.zip; nonemployer-statistics/datasets/<year>/historical-datasets/nonemp<yy>us.zip"
+        auth: none
+        cost: $0
+        limits: "national files of under 1 MB; CBP 2023 is the latest (CBP 2024: 404 on 2026-11-21), Nonemployer 2024"
+        probe: {date: 2026-11-21, http: 200, note: "CBP 2023 (NAICS 2017) and 2022, Nonemployer 2024 (NAICS 2022, 452 codes of mixed depth)"}
+      - method: api
+        endpoint: "https://api.census.gov/data/2023/cbp?get=ESTAB&for=us:*&NAICS2017=..."
+        auth: "a free key is now required"
+        cost: $0
+        limits: "not used: the bulk files carry the same national numbers"
+        probe: {date: 2026-11-21, http: 200, note: "an HTML 'Missing Key' page"}
+    caveats: ["Counts establishments (locations), not firms", "A NAICS code can be wider than the niche: config/who_counts.yaml says whether a number is a ceiling or a floor", "Nonemployer data use NAICS 2022, CBP 2023 uses NAICS 2017 (e-commerce 454110 and software 511210 have no nonemployer row)"]
+    plan: "Done (2026-11-21): 36 niches mapped by hand in config/who_counts.yaml"
+
+  - id: fns_rmsp
+    name: FNS register of small and medium businesses (open data dump)
+    group: ru_registry
+    geo: ru
+    url: https://www.nalog.gov.ru/opendata/7707329152-rsmp/
+    role: [evaluation, trend]
+    signals: ["Russian small and medium businesses per main OKVED code (legal entities / entrepreneurs, micro / small / medium, 'newly created' flag) and the change over 12 months - the size and growth of the who of a Russian B2B niche"]
+    stages: [s8, s6]
+    feeds: ["data/out/ru_msp_okved.csv", "data/out/ru_msp_niches.csv", "data/out/who_counts.csv (ru_* columns)"]
+    freshness: monthly
+    status: in_pipeline
+    adapter: ru_msp_counts
+    priority: P1
+    access:
+      - method: bulk
+        endpoint: "https://file.nalog.ru/opendata/7707329152-rsmp/data-DDMMYYYY-structure-*.zip (monthly since 2016)"
+        auth: none
+        cost: $0
+        limits: "about 2.2 GB of zipped XML per month (~6.9 million records, 7,661 files); ~6 MB/s; counted while reading the zip, the zip is deleted afterwards"
+        probe: {date: 2026-11-21, http: 200, note: "10.11.2026: 6,895,493 records, 2,658 codes"}
+      - method: api
+        endpoint: "https://rmsp.nalog.ru/statistics-proc.json (type=chartokvedstat)"
+        auth: none
+        cost: $0
+        limits: "only the 30 most common codes per region, type and size: not usable for arbitrary niches"
+        probe: {date: 2026-11-21, http: 200, note: "11.7 MB JSON, 537 codes in total"}
+    caveats: ["The self-employed (NPD) are not in the register: trades dominated by them are undercounted", "The main OKVED code is self-declared and often generic", "Non-profit and religious organisations are not SMEs"]
+    plan: "Done (2026-11-21)"
+
+  - id: fns_revexp
+    name: FNS open data - income and expenses from financial statements
+    group: ru_registry
+    geo: ru
+    url: https://www.nalog.gov.ru/opendata/7707329152-revexp/
+    role: [evaluation, trend]
+    signals: ["yearly income and expenses of every organisation that filed statements (legal name, INN) - matched to the right holders of the domestic software register: the money of a niche's vendors and its growth, independent of search"]
+    stages: [s6]
+    feeds: ["data/out/ru_vendor_revenue.csv", "data/out/ru_vendor_revenue_vendors.csv"]
+    freshness: quarterly
+    status: in_pipeline
+    adapter: ru_vendor_revenue
+    priority: P2
+    access:
+      - method: bulk
+        endpoint: "https://file.nalog.ru/opendata/7707329152-revexp/data-YYYYMMDD-structure-20180110.zip"
+        auth: none
+        cost: $0
+        limits: "about 100 MB zip of XML per release; released yearly with revisions"
+        probe: {date: 2026-11-21, http: 200, note: "release 25.10.2026: statements for 2025"}
+    caveats: ["Income is the whole company's, not the product's: large groups are marked 'diversified' and left out of sums", "Matching by normalised legal name: shared names are 'ambiguous'; individual entrepreneurs file no statements"]
+    plan: "Done (2026-11-21); an INN in the register output would remove the name matching"
+
+  - id: gir_bo
+    name: GIR BO - state resource of financial statements (bo.nalog.ru)
+    group: ru_registry
+    geo: ru
+    url: https://bo.nalog.ru
+    role: [evaluation]
+    signals: ["full statements (revenue line 2110, profit) per company by INN"]
+    stages: [s6]
+    feeds: []
+    freshness: quarterly
     status: blocked
     adapter: null
     priority: none
     access:
       - method: html
-        endpoint: "https://startpack.ru/category/..."
+        endpoint: "https://bo.nalog.ru/advanced-search/organizations/search?query=..."
         auth: none
         cost: $0
-        limits: "403"
-        probe: {date: 2026-09-17, http: 403, note: "closed"}
-    caveats: []
-    plan: "Not worth implementing"
+        limits: "every path, the JS bundle included, returns the same 620-byte application shell to a script"
+        probe: {date: 2026-11-21, http: 200, note: "shell only; not worked around - fns_revexp gives income and expenses openly"}
+    caveats: ["Use fns_revexp instead"]
+    plan: "-"
+
+  - id: wayback_machine
+    name: Wayback Machine CDX API
+    group: web
+    geo: global
+    url: https://web.archive.org
+    role: [trend]
+    signals: ["first capture (site age), last live capture and months with captures for the websites of the niche's top apps - how entrenched the leaders are, how many newcomers appeared on the web, how many competitors went quiet; no second snapshot needed"]
+    stages: [s9]
+    feeds: ["data/out/wayback.csv", "data/out/wayback_domains.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s9_wayback
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://web.archive.org/cdx/search/cdx?url=<domain>&output=json&fl=timestamp,statuscode&collapse=timestamp:6"
+        auth: none
+        cost: $0
+        limits: "slow and sometimes times out (a domain then stays unmeasured); 1 request/s; cached per month"
+        probe: {date: 2026-11-21, http: 200, note: "hallow.com: first capture 1998 (an earlier owner of the domain)"}
+    caveats: ["A domain's history can predate the current business", "Rarely crawled small sites look 'quiet'", "Developer sites come from the iTunes sellerUrl field: web-only competitors are not covered"]
+    plan: "Done (2026-11-21); price-page history (price raises) is the next step"
+
+  - id: similarweb
+    name: Similarweb
+    group: web
+    geo: global
+    url: https://www.similarweb.com
+    role: [evaluation]
+    signals: ["competitors' visits and traffic mix (search, paid, referral, social) - which channel acquires their customers"]
+    stages: [s5]
+    feeds: []
+    freshness: monthly
+    status: paid
+    adapter: null
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://api.similarweb.com/v1/website/<domain>/total-traffic-and-engagement/visits"
+        auth: "paid API key (a Similarweb MCP connector is also offered in Claude Code, unauthorised here)"
+        cost: "subscription"
+        limits: "-"
+        probe: {date: 2026-11-21, http: 401, note: "invalid API key"}
+    caveats: ["Estimates are weak for small sites, which are most of a fragmented niche"]
+    plan: "Only if a subscription appears"
+
+  - id: meta_ad_library
+    name: Meta Ad Library
+    group: ads
+    geo: global
+    url: https://www.facebook.com/ads/library/
+    role: [evaluation]
+    signals: ["active ads per advertiser and how long each runs - an advertiser who keeps one ad for months is profitable on paid traffic: acquisition pays back in the niche"]
+    stages: [s5]
+    feeds: []
+    freshness: daily
+    status: manual
+    adapter: null
+    priority: P2
+    access:
+      - method: html
+        endpoint: "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=US&q=..."
+        auth: none
+        cost: $0
+        limits: "a JavaScript challenge for scripts"
+        probe: {date: 2026-11-21, http: 403, note: "challenge page"}
+      - method: api
+        endpoint: "graph.facebook.com/<v>/ads_archive"
+        auth: "identity-verified Meta developer token"
+        cost: $0
+        limits: "non-political ads only for ads delivered in the EU (DSA)"
+        probe: {date: 2026-11-21, http: 403, note: "not probed with a token"}
+    caveats: ["US coverage of commercial ads exists only in the web interface"]
+    plan: "By hand for the final 3-5 niches: count advertisers and ads older than 60 days"
+
+  - id: google_ads_transparency
+    name: Google Ads Transparency Center (through DataForSEO)
+    group: ads
+    geo: global
+    url: https://adstransparency.google.com
+    role: [evaluation]
+    signals: ["ads of each competitor's website shown in the US: total, running now, how long the running ones have run, format (text ~ Search) -> who pays for traffic in a niche and whether paid acquisition is sustained (a 90+ day ad pays back); the advertiser count the SERP paid blocks never gave"]
+    stages: [s5]
+    feeds: ["data/out/advertisers.csv", "data/out/advertisers_domains.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s5_advertisers
+    priority: P1
+    access:
+      - method: api
+        endpoint: "DataForSEO serp/google/ads_search/task_post (target = domain, location_code 2840, depth 40) -> task_get/advanced/<id> (first_shown, last_shown, format, title, verified; se_results_count = total ads)"
+        auth: "DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD"
+        cost: "$0.0006 per task (one page of up to 40 ads); 157 brand domains = about $0.10"
+        limits: "asynchronous: results in ~10 s; up to 100 tasks per POST; ads_advertisers searches advertiser names, not topics, so domains come from s5_serp and s9_wayback"
+        probe: {date: 2026-11-23, http: 200, note: "hallow.com: 300 ads in total, 40 returned, text / image / video, first and last shown dates"}
+      - method: html
+        endpoint: "https://adstransparency.google.com/?region=US"
+        auth: none
+        cost: $0
+        limits: "a JavaScript application; data comes from internal RPC calls"
+        probe: {date: 2026-11-21, http: 200, note: "2.6 MB application page"}
+    caveats: ["A domain shared by a company's other products counts all its ads", "Transparency covers Search, YouTube and Display together", "Competitors without their own site are missed; the live SERP shows paid blocks on only 2 of 223 vendor pages, so it cannot replace this"]
+    plan: "Done (2026-11-23): s5_advertisers on the niches' own brand domains (157 domains, 59 niches; 15 niches have no brand domain): A:ads-pay 20, A:no-ads 2 (screen-time focus apps, couples apps). A first pass on the top App Store sites flagged 40 of 74 niches because giants (eBay, AliExpress, Shop, Zoom) were among them - hence the brand-domain rule"
+
+  - id: yandex_direct_forecast
+    name: Yandex Direct budget forecast (API v4 Live)
+    group: ads
+    geo: ru
+    url: https://yandex.ru/dev/direct/
+    role: [evaluation]
+    signals: ["Yandex CPC and clicks per Wordstat phrase - the price of a click on the search engine Russians use (the Russian pool's CPC in S3 comes from Google Keyword Planner)"]
+    stages: [s8]
+    feeds: ["data/out/direct_forecast.csv, direct_niche.csv; a column in reports/S6-ru.md"]
+    freshness: monthly
+    status: in_pipeline
+    adapter: s8_direct_forecast
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://api.direct.yandex.ru/live/v4/json/ (CreateNewForecast -> GetForecastList -> GetForecast -> DeleteForecastReport; JSON envelope with the token in the body)"
+        auth: "OAuth token (direct:api) of an app registered at oauth.yandex.ru ('for API access') and an approved access request in Direct Pro (Tools > API > My requests; up to 7 working days; the simplified Direct interface has no API settings, and switching to Direct Pro cannot be undone)"
+        cost: $0
+        limits: "up to 100 phrases per report, at most 5 stored reports (error 31), kept five hours; forecasts spend no API points; the Live 4 sandbox host does not resolve"
+        probe: {date: 2026-11-23, http: 200, note: "error 58 'No access' until the app's request is approved; the account's programmatic access is open with 32,000 points"}
+    caveats:
+      - "Overlapping phrases inside one report may have their forecast attributed to either of them: a niche's phrases share one report"
+      - "Evidence only: replacing the Google CPC in a score is a separate decision"
+    plan: "Built (2026-11-23): s8_direct_forecast, tested on the documented format; the first real run waits for the access approval"
+  - id: vk_api
+    name: VK API (groups and walls)
+    group: community
+    geo: ru
+    url: https://dev.vk.com/
+    role: [voice, evaluation]
+    signals: ["groups.search with members_count - size of communities per niche topic (a Russian analogue of subreddit sizes); wall posts and comments of open communities"]
+    stages: [s8]
+    feeds: ["data/out/vk_groups.csv, vk_audience.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s8_vk_audience
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://api.vk.com/method/<method>?v=5.199 (token in the POST body)"
+        auth: "service key of a VK mini app (dev.vk.com, new panel; no business verification): wall.get, wall.search, wall.getComments, groups.getById (members_count), board.getTopics, newsfeed.search work; groups.search does not (error 15)"
+        cost: $0
+        limits: "newsfeed.search with a service key sees only the ~60 newest posts, start_time / end_time windows return nothing, quotes do not make a phrase exact"
+        probe: {date: 2026-11-23, http: 200, note: "the service key reads whole community walls and comments"}
+      - method: api
+        endpoint: "https://oauth.vk.com/authorize?client_id=<app>&scope=groups&response_type=token (implicit flow) -> groups.search"
+        auth: "user token of the same mini app (scope groups; offline is an invalid scope for it, so the token lives about a day)"
+        cost: $0
+        limits: "groups.search works; results are mostly single businesses' pages and personal blogs"
+        probe: {date: 2026-11-23, http: 200, note: "'owners of auto services': 1,530 groups, nearly all single auto services; 'nail masters': 24,599 groups of single masters"}
+    caveats:
+      - "No small-business voice: the largest beauty communities (0.5-2.8 M members) are picture feeds that name YCLIENTS 0-1 times in their history; 'auto service business' finds vendor and franchise pages. In VK a business runs its own page for its clients; owners talk in Telegram (telegram_chats)"
+      - "Group names are noisy; member counts include bots"
+    plan: "Done (2026-11-23): s8_vk_audience, an evidence block (members of the 10 largest LLM-checked communities) beside s8_subreddit_stats; not a voice source; a fresh user token for each discovery run"
+
+  - id: telegram_chats
+    name: Telegram group chats (own session)
+    group: community
+    geo: ru
+    url: https://core.telegram.org/api
+    role: [voice]
+    signals: ["s10: messages in public group chats of a niche's users (owners, practitioners, users of its tools) that name tools: which app to use, switching, missing integrations, price - the Russian small-business voice that reviews and VK lack"]
+    stages: [s10]
+    feeds: ["data/out/tg_docs.jsonl, tg_chats.csv, tg_fetch.csv, tg_items.jsonl, tg_llm.csv, tg_themes.json, tg_voice.csv; reports/S10-telegram.md"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s10_tg_fetch
+    priority: P1
+    access:
+      - method: api
+        endpoint: "MTProto through Telethon with the user's own session: contacts.search (public chats by keyword), channels.getFullChannel (a chat's description), messages.search inside a public chat"
+        auth: "TG_API_ID / TG_API_HASH from my.telegram.org and a session file (`nf setup telegram`: QR login; login codes for new API applications often never arrive)"
+        cost: $0
+        limits: "read-only, no chat joined; 1.5 s between live calls; FloodWait over 120 s stops live calls and a re-run resumes from the month cache; contacts.search returns only a handful of chats per phrase"
+        probe: {date: 2026-11-23, http: 200, note: "salon owners' chat 28.7 K members (DIKIDI vs YCLIENTS, Avito sync); auto service owners' chat 4 K (AvtoDiler, 1C, '5-bay shop software'); nail masters' chat 31 K ('a booking app other than YCLIENTS')"}
+    caveats:
+      - "The session file gives full access to the account: kept in the workspace, never copied"
+      - "Recall depends on the chat-title phrases; consumer niches seldom have chats of their own"
+      - "Vendor ads are common (96 of 248 labelled messages in the auto repair owners' chats on the trial): labelled `ad` and left out of the shares"
+    plan: "Done (2026-11-23): s10_tg_fetch / s10_tg_classify / s10_tg_report; the labels and verdict rule of the YouTube comments; thresholds draft in config/tg_voice.yaml"
+  - id: upwork
+    name: Upwork
+    group: hiring
+    geo: global
+    url: https://www.upwork.com
+    role: [evaluation]
+    signals: ["job posts with budgets: people paying a person for the task"]
+    stages: [s8]
+    feeds: []
+    freshness: daily
+    status: blocked
+    adapter: null
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://www.upwork.com/nx/search/jobs/?q=..."
+        auth: none
+        cost: $0
+        limits: "Cloudflare; the GraphQL API needs an approved application"
+        probe: {date: 2026-11-21, http: 403, note: "blocked"}
+    caveats: ["-"]
+    plan: "-"
+
+  - id: fiverr
+    name: Fiverr
+    group: hiring
+    geo: global
+    url: https://www.fiverr.com
+    role: [evaluation]
+    signals: ["gigs and their review counts per task - orders for a service a product could replace"]
+    stages: [s8]
+    feeds: []
+    freshness: daily
+    status: blocked
+    adapter: null
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://www.fiverr.com/search/gigs?query=..."
+        auth: none
+        cost: $0
+        limits: "anti-bot challenge"
+        probe: {date: 2026-11-21, http: 403, note: "blocked"}
+    caveats: ["-"]
+    plan: "-"
+
+  - id: etsy
+    name: Etsy (digital downloads)
+    group: info_market
+    geo: global
+    url: https://www.etsy.com
+    role: [evaluation]
+    signals: ["digital listings (planners, templates, guides) and shop sales counts - paid demand for a topic's information products"]
+    stages: [s8]
+    feeds: []
+    freshness: daily
+    status: planned
+    adapter: null
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://www.etsy.com/search?q=..."
+        auth: none
+        cost: $0
+        limits: "anti-bot challenge"
+        probe: {date: 2026-11-21, http: 403, note: "blocked"}
+      - method: api
+        endpoint: "https://openapi.etsy.com/v3/application/listings/active?keywords=..."
+        auth: "a free API key (developer application)"
+        cost: $0
+        limits: "10 requests/s"
+        probe: {date: 2026-11-21, http: 403, note: "not probed with a key"}
+    caveats: ["English-speaking buyers"]
+    plan: "Add an ETSY_API_KEY and extend info_paid"
+
+  - id: tiktok_creative_center
+    name: TikTok Creative Center
+    group: community
+    geo: global
+    url: https://ads.tiktok.com/business/creativecenter/
+    role: [trend]
+    signals: ["trending hashtags, keyword insights and top ads - the short-video side the info cohort does not measure"]
+    stages: [s4]
+    feeds: []
+    freshness: daily
+    status: blocked
+    adapter: null
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/en"
+        auth: none
+        cost: $0
+        limits: "a 21 KB application shell; data comes from signed internal calls"
+        probe: {date: 2026-11-21, http: 200, note: "shell only"}
+    caveats: ["-"]
+    plan: "By hand for shortlisted info topics"
+
+  - id: pikabu
+    name: Pikabu
+    group: community
+    geo: ru
+    url: https://pikabu.ru
+    role: [voice]
+    signals: ["Russian posts and comments (the closest thing to Reddit in Russian): pains and recommendations in consumer niches"]
+    stages: [s10]
+    feeds: []
+    freshness: daily
+    status: planned
+    adapter: null
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://pikabu.ru/search?q=..."
+        auth: none
+        cost: $0
+        limits: "windows-1251 pages, server-rendered"
+        probe: {date: 2026-11-21, http: 200, note: "search works"}
+    caveats: ["Entertainment-heavy: needs the same tiered sampling as Reddit"]
+    plan: "Reuse the YouTube-comments classifier if Russian voice stays thin"
+
+  - id: youtube_comments
+    name: YouTube comments (YouTube Data API v3)
+    group: community
+    geo: both
+    url: https://www.youtube.com
+    role: [voice]
+    signals: ["s10: pains, unmet needs, price objections, 'which app?' requests and how-to questions in the comments under each niche's how-to and review videos; products named. Russian by default (the Russian B2C voice Reddit lacks), --lang en for US English"]
+    stages: [s10]
+    feeds: ["data/out/yt_comments_docs*.jsonl", "data/out/yt_comments_videos*.csv", "data/out/yt_comments_fetch*.csv", "data/out/yt_comments_items*.jsonl", "data/out/yt_comments_llm*.csv", "data/out/yt_comments_voice*.csv", "data/out/yt_comments_themes*.json", "reports/S10-yt-comments*.md"]
+    freshness: daily
+    status: in_pipeline
+    adapter: [s10_yt_comments_fetch, s10_yt_comments_classify, s10_yt_comments_report]
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://www.googleapis.com/youtube/v3/search (q, relevanceLanguage, regionCode, publishedAfter) -> videos (statistics) -> commentThreads (part=snippet, order=relevance, textFormat=plainText, maxResults=100)"
+        auth: "API key (YOUTUBE_API_KEY) in the X-Goog-Api-Key header"
+        cost: $0
+        limits: "10,000 units/day shared with info_youtube: search 100 units, videos 1 per 50 ids, commentThreads 1 per page of 100; a separate 'Search Queries per day' cap (about 100 calls) stops new searches while cached searches and comment pages still work; comments turned off -> 403 commentsDisabled"
+        probe: {date: 2026-11-21, http: 200, note: "7 searches: 7 niches, 31 videos, 4,892 Russian comments for 768 units; the 8th search got 429 'Search Queries per day' (the day's searches were mostly spent by info_youtube)"}
+    caveats: ["Commenters are viewers of popular videos, not a buyer sample: a review draws complaints, a tutorial draws questions, so the verdict compares niches with each other", "Comments under how-to videos mostly carry the voice of the task (training, cooking, budgeting), not of the products: a signal for info products more than for a software gap", "B2B buyers rarely comment on YouTube: B2B niches are often quiet", "LLM labels and themes are not hand-validated"]
+    plan: "All 47 niches fetched by 2026-11-23 (29,368 comments, 184 videos, 5,343 units on the second day; 4 niches without relevant videos). Draft verdicts: gap 10, mixed 10, quiet 9, pain 7, how-to 4, content 2, seeking 1. Calibration warning: 3 of 5 control niches came out gap (task manager, website builder, transcription), so the gap verdict does not separate crowded markets; fix the thresholds before trusting it"
+
+  - id: trustmrr
+    name: TrustMRR
+    group: m_and_a
+    geo: global
+    url: https://trustmrr.com
+    role: [discovery, evaluation]
+    signals:
+      - "startups whose revenue is read from the payment provider's API (Stripe, Lemon Squeezy, Paddle, RevenueCat...): revenue of the last 30 days, MRR, total, 30-day growth, category, founded date"
+      - "about a fifth listed for sale with an asking price and a revenue multiple -> what small software businesses sell for"
+      - "matched paying startups per niche -> proof that a niche pays at the indie end"
+    stages: [s0, s5]
+    feeds: ["data/raw/trustmrr.csv", "data/out/deals.csv: trustmrr_n, trustmrr_mrr_sum, trustmrr_mrr_median, trustmrr_rev30_sum, trustmrr_for_sale (passport, not scored)", "data/out/deals_matches.csv (source=trustmrr)"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s0_trustmrr
+    priority: P2
+    access:
+      - method: html_ssr
+        endpoint: "https://trustmrr.com/ and /category/<slug> (31 categories): startup objects in the Next.js RSC payload (self.__next_f.push)"
+        auth: none
+        cost: $0
+        limits: "home ~1.8 MB with ~470 top earners; a category page holds its 30 top earners, the rest only through client pagination; llms.txt asks automated clients not to scrape for full access, so s0_trustmrr reads only these first pages"
+        probe: {date: 2026-11-21, http: 200, note: "first run of s0_trustmrr (public mode): 35 requests, 985 startups (860 with revenue in 30 days, 417 with MRR >= $1k, 256 for sale)"}
+      - method: api
+        endpoint: "https://trustmrr.com/api/ai/discovery (25 recently added + 25 fastest growing) ; https://trustmrr.com/api/ai (25 recently listed for sale + 25 best deals)"
+        auth: none
+        cost: $0
+        limits: "fixed cached snapshots, no search or pagination; money in dollars"
+        probe: {date: 2026-11-21, http: 200, note: "50 + 50 startups with founded date, category, target audience, asking price"}
+      - method: api
+        endpoint: "https://trustmrr.com/api/v1/startups?sort=revenue-desc&limit=10&page=N&minRevenue=<cents>"
+        auth: "Bearer TRUSTMRR_API_KEY (tmrr_..., free with an account; the acceptable-use policy forbids cloning businesses and bulk republication)"
+        cost: $0
+        limits: "10 per page, 10 requests/min on a standard key (60 premium); money in USD cents; s0_trustmrr --mode api"
+        probe: {date: 2026-11-21, http: 401, note: "'Missing or invalid API key' without a key; the public directory shows 13,078 startups; api mode written from the docs, not run yet"}
+    caveats:
+      - "Self-selected indie-hacker audience: AI, SaaS, developer and marketing tools over-represented, offline and enterprise B2B almost absent"
+      - "The keyless snapshot is the top ~1,000 earners: a match proves a niche pays, a zero proves nothing"
+      - "About 7% stealth listings ('Hidden Business'), matched on the description only; regex matches need review in deals_matches.csv"
+    plan: "Done (2026-11-21): s0_trustmrr (public snapshot; API mode with TRUSTMRR_API_KEY) and TrustMRR columns in deals.csv / passports (not scored). Next: a free key for the full list (revenue >= $100); TrustMRR into universe.csv as source_type=proven"
+
+  - id: federal_register
+    name: Federal Register (API)
+    group: regulation
+    geo: global
+    url: https://www.federalregister.gov/developers/documentation/api/v1
+    role: [discovery]
+    signals: ["US final and proposed rules of the last 12 months: title, abstract, action, dates, agencies, effective date, significant flag -> new recurring compliance tasks for small businesses (who must do what by when) before the demand shows in search"]
+    stages: [s0]
+    feeds: ["data/out/regulation_prefilter.csv", "data/out/regulation_candidates.csv", "reports/S0-regulation.md"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s0_regulation
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://www.federalregister.gov/api/v1/documents.json?per_page=1000&conditions[type][]=RULE|PRORULE&conditions[publication_date][gte|lte]=...&fields[]=..."
+        auth: none
+        cost: $0
+        limits: "1,000 per page, next_page_url with a cursor; ~5 requests a year of history"
+        probe: {date: 2026-11-21, http: 200, note: "2,931 final + 1,771 proposed rules in 12 months; 794 pass the prefilter (60% of final rules are airworthiness directives, safety zones, air plans)"}
+    caveats: ["The LLM reads the abstract, not the rule text", "2025-2026 rules often remove obligations", "Discovery for a human: never scored or written to niches.yaml"]
+    plan: "Done (2026-11-21): s0_regulation; first full run: 32 of 150 selected US documents create a task (16 with high confidence; most deadlines already passed, Section 1071 lending data from 2028)"
+
+  - id: regulation_gov_ru
+    name: regulation.gov.ru (federal portal of draft regulations, open-data API)
+    group: regulation
+    geo: ru
+    url: https://regulation.gov.ru
+    role: [discovery]
+    signals: ["Russian draft regulations of the last 12 months: kind, department, ORV procedure and impact degree, affected persons, problem, mandatory-requirements flag, planned entry into force -> compliance tasks for Russian small businesses before adoption"]
+    stages: [s0]
+    feeds: ["data/out/regulation_prefilter.csv", "data/out/regulation_candidates.csv", "reports/S0-regulation.md"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s0_regulation
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://regulation.gov.ru/api/npalist?limit=500&offset=N&sort=desc (XML; fields, search, id)"
+        auth: none
+        cost: $0
+        limits: "limit <= 500 (limit=1000 answers 200 with an error text); no date filter, walk newest first; directly reachable, NF_PROXY_RU timed out"
+        probe: {date: 2026-11-21, http: 200, note: "total 130,351 projects; 8,880 in 12 months (18 pages); 2,806 pass the prefilter; most list rows carry only a title"}
+      - method: api
+        endpoint: "https://regulation.gov.ru/api/public/PublicProjects/Print/<id> (JSON passport); /api/public/Rss/ (RSS)"
+        auth: none
+        cost: $0
+        limits: "one request per draft, some answers take tens of seconds; the passport also holds officials' contacts (not read)"
+        probe: {date: 2026-11-21, http: 200, note: "150 passports read: keywords, economic activity, 'mandatory requirements (KND)', affected persons, planned entry into force"}
+      - method: api
+        endpoint: "http://publication.pravo.gov.ru/api/Documents?PageSize=10&Index=1&block=government (adopted acts)"
+        auth: none
+        cost: $0
+        limits: "PageSize must be one of the allowed values (5 -> 400); titles only ('on amendments to resolution No. N'), no abstract"
+        probe: {date: 2026-11-21, http: 200, note: "58,872 government acts; not used, too little text for a classifier"}
+    caveats: ["Drafts may never be adopted", "The ORV impact degree is the strongest prefilter signal (1,220 ORV drafts a year)", "Discovery for a human: never scored or written to niches.yaml"]
+    plan: "Done (2026-11-21): s0_regulation; first full run: 55 of 150 selected Russian drafts create a task (25 with high confidence: traceability, marking, EGAIS formats, lifting-equipment logs)"
+
+  - id: stepik
+    name: Stepik (online courses)
+    group: info_market
+    geo: ru
+    url: https://stepik.org
+    role: [evaluation]
+    signals:
+      - "info cohort: relevant paid courses per topic, learners in them, reviews, median price, paid courses published in 24 months - do people pay for knowledge on the subject"
+    stages: [info]
+    feeds: ["data/out/info_paid.csv: sp_*", "data/out/info_paid_items.csv (source=stepik)"]
+    freshness: daily
+    status: in_pipeline
+    adapter: info_paid
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://stepik.org/api/search-results?query=...&type=course&page=N"
+        auth: none
+        cost: $0
+        limits: "20 courses a page, at most 200 results; page 11 -> 404, and a page past the real end can answer 404 while has_next is true; ranks by popularity more than relevance (under 'английский язык' page 1 is Python courses), so every page is read and titles are filtered; language= and is_paid= are ignored"
+        probe: {date: 2026-11-21, http: 200, note: "'английский язык': count 200, 21 English-language-learning titles over 10 pages; 'вязание спицами': no knitting course in the top 200"}
+      - method: api
+        endpoint: "https://stepik.org/api/courses?ids[]=..&ids[]=.. ; /api/course-review-summaries?ids[]=.."
+        auth: none
+        cost: $0
+        limits: "20 ids a call; learners_count, is_paid, price, currency_code, display_price, language, became_published_at, review_summary"
+        probe: {date: 2026-11-21, http: 200, note: "course 92015: 11,091 learners, 4,100 RUB, 388 reviews (avg 4.99)"}
+    caveats:
+      - "Mostly IT, school-exam and university courses: craft, beauty and lifestyle topics read empty although they sell elsewhere (first run: 1 paid knitting course, 0-2 learners)"
+      - "learners_count includes people who took only a free part of a paid course"
+      - "Connection resets under parallel load on 2026-11-21, through the proxy and directly; retries fix them"
+    plan: "Done (2026-11-21): info_paid (Stepik + Litres), shown in info_score with the flags I:paid-market / I:no-paid; no effect on the score"
+
+  - id: litres
+    name: Litres (ebook store)
+    group: info_market
+    geo: ru
+    url: https://www.litres.ru
+    role: [evaluation]
+    signals:
+      - "info cohort: relevant paid non-fiction ebooks per topic, their rating counts (a sales proxy), median price, books first on sale in 24 months, self-published books (the route open to a single author)"
+    stages: [info]
+    feeds: ["data/out/info_paid.csv: lr_*", "data/out/info_paid_items.csv (source=litres)"]
+    freshness: daily
+    status: in_pipeline
+    adapter: info_paid
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://api.litres.ru/foundation/api/search?q=...&types=text_book&limit=100&offset=N"
+        auth: none
+        cost: $0
+        limits: "limit 100; relevance order; matches every word of the query ('пианино для начинающих' -> 0 books, 'пианино' finds them); covers fiction and offers no genre filter"
+        probe: {date: 2026-11-21, http: 200, note: "'вязание спицами': 905 books, each with full_price, is_free, rated_total_count, available_from, persons (publisher role)"}
+      - method: api
+        endpoint: "https://api.litres.ru/foundation/api/arts/<id>"
+        auth: none
+        cost: $0
+        limits: "one book a call (~0.2 s); the only endpoint with genres (is_main marks the main one); a withdrawn book -> 404"
+        probe: {date: 2026-11-21, http: 200, note: "genres of a matched 'Право ...' novel = romance fantasy (main)"}
+    caveats:
+      - "A topic word is often a novel's title: under 'право' 73 matched books were fiction, so each counted book's main genre is checked"
+      - "Rating counts are lifetime, not a yearly rate; the ratio of ratings to sales is unknown"
+      - "Magazines and school workbooks count as paid info"
+    plan: "Done (2026-11-21): info_paid"
+
+  - id: gumroad
+    name: Gumroad (digital products)
+    group: info_market
+    geo: global
+    url: https://gumroad.com
+    role: [evaluation]
+    signals: ["English info products per keyword: count, price, ratings (no sales counts)"]
+    stages: [info]
+    feeds: []
+    freshness: daily
+    status: planned
+    adapter: null
+    priority: none
+    access:
+      - method: api
+        endpoint: "https://gumroad.com/products/search?query=..."
+        auth: none
+        cost: $0
+        limits: "the discover page's own JSON: total, tags, products with price_cents, currency, ratings {count, average}, native_type; no sales counts"
+        probe: {date: 2026-11-21, http: 200, note: "'notion': total 24,612; 'knitting': 295; Cyrillic query: 0"}
+    caveats: ["No Cyrillic catalogue and no Russian payments: useless for the Russian info cohort"]
+    plan: "Not a stage: revisit only for an English info product, as supply count + ratings per keyword"
+
+  - id: plati_market
+    name: Plati.market / Digiseller (digital goods)
+    group: info_market
+    geo: ru
+    url: https://plati.market
+    role: [evaluation]
+    signals: ["Russian digital goods per keyword with numsold (sales count), price, seller, reviews"]
+    stages: [info]
+    feeds: []
+    freshness: daily
+    status: planned
+    adapter: null
+    priority: none
+    access:
+      - method: api
+        endpoint: "https://plati.io/api/search.ashx?query=...&pagesize=50&pagenum=1&response=json"
+        auth: none
+        cost: $0
+        limits: "items with numsold, count_positiveresponses, price_rur, section_id"
+        probe: {date: 2026-11-21, http: 200, note: "knitting: 0 items; English: test packs, exam answers and essays; neural networks: subscription resale"}
+    caveats: ["The catalogue is game keys, accounts, student work and leaked courses, not topic info products"]
+    plan: "Not worth a stage"
+
+  - id: boosty
+    name: Boosty (paid subscriptions of authors)
+    group: info_market
+    geo: ru
+    url: https://boosty.to
+    role: [evaluation]
+    signals: ["paid author subscriptions by topic: tiers, prices, subscriber counts where shown"]
+    stages: [info]
+    feeds: []
+    freshness: daily
+    status: blocked
+    adapter: null
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://api.boosty.to/v1/blog/search?query=..."
+        auth: none
+        cost: $0
+        limits: "'search' is read as a blog name: there is no open topic search"
+        probe: {date: 2026-11-21, http: 200, note: "no topic search"}
+    caveats: ["Reachable only blog by blog, e.g. from the Telegram / YouTube links of info authors"]
+    plan: "Read the Boosty links that info_telegram finds behind teaching Shorts, if that proves useful"
+
+  - id: kwork
+    name: Kwork (buyer requests)
+    group: hiring
+    geo: ru
+    url: https://kwork.ru/projects
+    role: [evaluation]
+    signals: ["s8: active buyer requests (title, text, budget RUB, accepted maximum, offers, buyer hire rate) matched to shortlisted niches; LLM label build (custom software for the niche's task) or service (the task done by hand) = paid demand"]
+    stages: [s8]
+    feeds: ["data/out/freelance.csv (kwork_*)", "data/out/freelance_matches.csv", "data/out/freelance_history.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s8_freelance
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://kwork.ru/projects?c=<subcategory> (page 1 of 54 subcategories; window.stateData JSON: wantsListData.wants, exchangeStats)"
+        auth: none
+        cost: $0
+        limits: "robots.txt disallows ?page= / &page= and /search: 12 newest requests per subcategory, ~3/4 of active requests per snapshot; requests stay open ~3 days, daily runs accumulate in the history; ?keyword= search is OR over words (whole words only)"
+        probe: {date: 2026-11-21, http: 200, note: "331 active requests, 248 read; 30-day exchange stats 4,940 requests, 2,671 orders, 51.7M RUB"}
+    caveats:
+      - "A snapshot of open requests, not an archive: counts grow with the number of runs"
+      - "Small budgets (median 3,000 RUB); much of the board is lead generation and content work"
+      - "Coverage stems collide with common words in job posts: config/freelance.yaml match overrides plus the LLM check are needed"
+    plan: "Done (2026-11-21): s8_freelance; LLM-labelled re-run: 58 of 142 keyword candidates are paid demand (build / service) in 13 niches"
+
+  - id: fl_ru
+    name: FL.ru (projects)
+    group: hiring
+    geo: ru
+    url: https://www.fl.ru/projects/
+    role: [evaluation]
+    signals: ["s8: projects of the last ~2 months (title, cut text, budget, kind, responses) matched to shortlisted niches; build / service = paid demand"]
+    stages: [s8]
+    feeds: ["data/out/freelance.csv (fl_*)", "data/out/freelance_matches.csv", "data/out/freelance_history.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s8_freelance
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://www.fl.ru/projects/page-N/ (30 a page, ~56 pages = 2 months; ends with 404)"
+        auth: none
+        cost: $0
+        limits: "allowed by robots.txt; budget often 'by agreement'; ~40% of posts are vacancies (not counted)"
+        probe: {date: 2026-11-21, http: 200, note: "56 pages, 1,656 projects 2026-09-21..2026-11-21; page-100 = 404"}
+      - method: html
+        endpoint: "https://www.fl.ru/search/projects/?q=<phrase> (window.searchResult JSON, whole archive since 2005, 1.39M projects, AND with word forms)"
+        auth: none
+        cost: $0
+        limits: "works, but robots.txt disallows /search/, */rss/* and /*?kind, so not used; /projects/?search= ignores the parameter"
+        probe: {date: 2026-11-21, http: 200, note: "one-word recipe query -> 1,352 projects; fields cost, currency, offers_count, published_at, kind_label"}
+    caveats: ["List descriptions are cut; a post that describes the task in other words is missed"]
+    plan: "Done (2026-11-21): s8_freelance"
+
+  - id: moysklad_apps
+    name: MoySklad integrations catalog
+    group: ru_registry
+    geo: ru
+    url: https://www.moysklad.ru/integratsii/
+    role: [evaluation]
+    signals: ["apps per niche, distinct developers, paid share, popular flag -> Russian supply inside the retail / warehouse SMB platform"]
+    stages: [s5]
+    feeds: ["data/out/ru_ecosystems.csv", "data/out/ru_ecosystems_apps.csv"]
+    freshness: monthly
+    status: in_pipeline
+    adapter: ru_ecosystems
+    priority: P3
+    access:
+      - method: html
+        endpoint: "https://www.moysklad.ru/sitemap.xml (all /integratsii/apps/<slug>/) + app pages (name, paid/free, developer, upload date, description) + /integratsii/<category>/ page 1"
+        auth: none
+        cost: $0
+        limits: "robots.txt disallows URLs with '?', so category 'show more' pages are not read; apps.moysklad.ru redirects here; no installs or ratings"
+        probe: {date: 2026-11-21, http: 200, note: "589 apps, 33 categories; marketplace sellers 67 apps / 39 developers"}
+    caveats: ["The upload date is an update date (409 of 589 in 2026)", "Retail and warehouse focus: service niches have ~0 apps"]
+    plan: "Done (2026-11-21): ru_ecosystems"
+
+  - id: amocrm_extensions
+    name: amoCRM widgets (public showcase)
+    group: ru_registry
+    geo: ru
+    url: https://www.amocrm.ru/extensions/
+    role: [evaluation]
+    signals: ["widgets per niche in the public amoCRM showcase (groups phone, site, mail, chats, useful, recommended)"]
+    stages: [s5]
+    feeds: ["data/out/ru_ecosystems.csv", "data/out/ru_ecosystems_apps.csv"]
+    freshness: static
+    status: in_pipeline
+    adapter: ru_ecosystems
+    priority: none
+    access:
+      - method: html
+        endpoint: "https://www.amocrm.ru/extensions/ and ?group=<g> (slug + one-line description)"
+        auth: none
+        cost: $0
+        limits: "the old /integrations/ and /marketplace are 404; the live amoMarket market.amocrm.ru needs a login"
+        probe: {date: 2026-11-21, http: 200, note: "101 widgets; market.amocrm.ru 401, /integrations/ 404"}
+    caveats: ["Stale curated subset (images from 2019); no prices, developers or installs"]
+    plan: "Done (2026-11-21): ru_ecosystems; the real amoMarket needs an account"
+
+  - id: yclients_marketplace
+    name: YCLIENTS marketplace
+    group: ru_registry
+    geo: ru
+    url: https://www.yclients.com/marketplace/
+    role: [evaluation]
+    signals: ["integrations for beauty, fitness and service businesses (would feed ru_ecosystems)"]
+    stages: [s5]
+    feeds: []
+    freshness: monthly
+    status: blocked
+    adapter: null
+    priority: none
+    access:
+      - method: api
+        endpoint: "https://www.yclients.com/api/v1/marketplace/applications/country/RU (used by the front end)"
+        auth: partner token
+        cost: $0
+        limits: "robots.txt disallows /api/ and /marketplace_marketing/*; no server-rendered app pages, none in the sitemap"
+        probe: {date: 2026-11-21, http: 404, note: "page 200 is an empty JS shell; API without token 404; the token embedded in the page was not used"}
+    caveats: ["Most relevant catalog for salons and studios, but not readable keylessly"]
+    plan: "Only with a YCLIENTS partner account"
+
+  - id: chrome_web_store
+    name: Chrome Web Store
+    group: store
+    geo: global
+    url: https://chromewebstore.google.com
+    role: [evaluation]
+    signals: ["extensions per niche: weekly users, ratings -> concentration of browser-channel niches (players >= 10k users, top-1 share, HHI)"]
+    stages: [s5]
+    feeds: ["data/out/ecosystems_metrics.csv", "data/out/ecosystems_items.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s5_ecosystems
+    priority: P2
+    access:
+      - method: api
+        endpoint: "POST https://chromewebstore.google.com/_/ChromeWebStoreConsumerFeUi/data/batchexecute?rpcids=zTyKYc (the search page's own data call: query, page size 150, continuation token)"
+        auth: none
+        cost: $0
+        limits: "150 results per page, continuation token, total match count; undocumented internal call, can change without notice"
+        probe: {date: 2026-11-21, http: 200, note: "150 items with id, name, rating, ratings, users"}
+      - method: html_ssr
+        endpoint: "https://chromewebstore.google.com/search/<query>"
+        auth: none
+        cost: $0
+        limits: "first 10 results only (AF_initDataCallback ds:1); the stage's fallback"
+        probe: {date: 2026-11-21, http: 200, note: "~635 KB HTML, 10 results"}
+    caveats: ["Users = weekly active installs, rounded, capped at 10,000,000+; no store price (payments retired 2020); many extensions are free companions of a paid web product"]
+    plan: "Done (2026-11-21): s5_ecosystems, 17 niches in config/ecosystems_map.yaml"
+
+  - id: atlassian_marketplace
+    name: Atlassian Marketplace
+    group: store
+    geo: global
+    url: https://marketplace.atlassian.com
+    role: [evaluation]
+    signals: ["Jira/Confluence apps per niche: active installs, reviews, free vs paid -> concentration for team-tool niches"]
+    stages: [s5]
+    feeds: ["data/out/ecosystems_metrics.csv", "data/out/ecosystems_items.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s5_ecosystems
+    priority: P3
+    access:
+      - method: api
+        endpoint: "https://marketplace.atlassian.com/rest/2/addons?text=<q>&limit=50&offset=N&hosting=cloud[&cost=free]"
+        auth: none
+        cost: $0
+        limits: "open JSON, 50 per page; distribution.totalInstalls (totalUsers = -1), reviews.count/averageStars; no per-app price in the list (cost=free filter)"
+        probe: {date: 2026-11-21, http: 200, note: "works; text search matches any word, so a relevance regex is needed"}
+    caveats: ["One install = one site, not one user; only niches whose buyer lives in Jira/Confluence (one shortlisted niche on 2026-11-21)"]
+    plan: "Done (2026-11-21): s5_ecosystems"
+
+  - id: github_search
+    name: GitHub repository search
+    group: oss
+    geo: global
+    url: https://github.com/search
+    role: [evaluation]
+    signals: ["open-source substitutes per niche: repos with >= 100 / 1,000 stars, maintained (pushed < 12 months) -> flag O:oss-substitute"]
+    stages: [s5]
+    feeds: ["data/out/oss_substitutes.csv", "data/out/oss_repos.csv"]
+    freshness: daily
+    status: in_pipeline
+    adapter: s5_oss
+    priority: P2
+    access:
+      - method: api
+        endpoint: "https://api.github.com/search/repositories?q=\"<phrase>\" in:name,description,topics fork:false&sort=stars&per_page=100"
+        auth: "optional GITHUB_TOKEN (Bearer)"
+        cost: $0
+        limits: "10 search requests/min keyless, 30/min with GITHUB_TOKEN; 1,000 results max per query"
+        probe: {date: 2026-11-21, http: 200, note: "keyless works; 74 niches in 35 minutes without rate-limit hits; 27 flagged O:oss-substitute"}
+    caveats: ["Stars = developer attention, not buyers, and can be bought (compare forks)", "Phrase search misses projects worded differently (Fider for feedback boards)"]
+    plan: "Done (2026-11-21): s5_oss"
