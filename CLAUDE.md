@@ -67,7 +67,7 @@ Each pipeline step is a module in `src/nichefinder/stages/`, registered in `STAG
 Raising `keys.MissingKey` or `tools.ToolMissing` inside `run` makes the CLI skip the stage instead of failing it.
 
 Stages talk to each other only through workspace files: `data/raw/*.csv` (S0 dumps) → `data/out/*.csv|json` → `reports/*.md` and `reports/leaderboard.html`. The main hand-offs:
-- `metrics_quick.csv` (S3) → `config/shortlist.yaml`. `s3_report` writes the shortlist only when the file is missing, or with `--rewrite-shortlist`. It is a human checkpoint. Tiers: `tier_a` passed the gates, `tier_b` was cut only by the top-1 brand gate, `tier_c` holds the control niches S3 has not settled (they are scored in the same cohort for calibration).
+- `metrics_quick.csv` (S3) → `config/shortlist.yaml`. `s3_report` writes the shortlist only when the file is missing, or with `--rewrite-shortlist`. It is a human checkpoint. Tiers: `tier_a` passed the gates, `tier_b` was cut only by the top-1 brand gate, `tier_c` holds the control niches S3 has not settled (scored against the cohort for calibration, but outside its percentiles; the rule for picking controls is methodology §7.7).
 - The deep stages S4, S5, S8 and S9 measure only shortlisted niches. The shortlist key `ru` adds niches with geo `both`/`ru` that the US-pool gates left out but `s6_ru` ranks high: only the Russian deep stages measure them (`niches.shortlist_ids(ws, ru=True)`: App Store RU, Google Play RU, Russian reviews, Telegram, YouTube comments, VK, Direct); `s5_appstore` and `s8_gplay_search` skip their US store (`niches.ru_only_ids`), and the US score never sees them.
 - `supply_deep.csv` (S5) → `score_final.csv` (S6) → passports and the leaderboard.
 

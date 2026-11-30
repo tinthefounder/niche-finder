@@ -266,6 +266,21 @@ def test_s5_manual_flag_only_with_a_manual_estimate(tmp_path):
 
 
 
+def test_controls_are_scored_against_the_cohort_but_stay_out_of_it(tmp_path):
+    from nichefinder.stages import s6_score
+    ws = make_ws(tmp_path)
+    score_inputs(tmp_path, ws, {"a": "b2c", "b": "b2c", "ctrl": "b2c"})
+    rows = list(csv.DictReader(open(ws.out("supply_deep.csv"), encoding="utf-8")))
+    for r in rows:   # the control has the largest demand: inside the cohort it would push both others down
+        r.update({"tier": "C", "demand_us": 10 ** 6, "demand_2023": 10 ** 6} if r["niche_id"] == "ctrl" else
+                 {"demand_us": 2000 if r["niche_id"] == "b" else 1000})
+    write_csv(ws.out("supply_deep.csv"), rows)
+    s6_score.run(ws, argparse.Namespace())
+    got = {r["niche_id"]: float(r["s_demand"]) for r in csv.DictReader(open(ws.out("score_final.csv"), encoding="utf-8"))}
+    # demand percentile over {a, b}: a = 1/2, b = 2/2; the control is measured on the same scale and tops it
+    assert (got["b"] - got["a"], got["ctrl"]) == (10.0, got["b"])
+
+
 def test_second_platform_rule_only_for_consumer_niches(tmp_path):
     from nichefinder.stages import s6_score
     ws = make_ws(tmp_path)

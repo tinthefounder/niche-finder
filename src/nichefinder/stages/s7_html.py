@@ -225,7 +225,7 @@ tr.detail td{background:var(--bg);padding:0}
 <th data-k="demand" class="num">Demand/mo</th><th data-k="demand2023" class="num">2023</th><th data-k="cpc" class="num">CPC</th>
 <th data-k="kp">KP</th><th data-k="gt">Trends</th><th data-k="yt">YouTube</th><th data-k="rv">Reddit</th><th data-k="qv">RU reviews</th><th data-k="yv">YT voice</th><th data-k="tv">TG voice</th><th data-k="players" class="num">Players</th><th data-k="top1" class="num">Top-1</th><th data-k="price">Price</th><th data-k="gp" class="num">Android</th><th>Gates / flags</th>
 </tr></thead><tbody id="tb"></tbody></table></div>
-<p class="foot">Score = demand 30 + growth 20 + fragmentation 25 + deals 15 + switching 10, times a trend adjustment; percentiles are taken within a segment (B2C + prosumer / B2B). Verdict: red when a gate fails (G3 platform risk, G5 feasibility, S5 supply concentration); otherwise green at score &ge; __MIN__, else yellow; a manual override in config/overrides.yaml wins. Path: A/B/B-/C grade from the share of the niche's payers needed for your goal, the ticket tier and founder fit. Players: apps with &ge; 1k ratings (App Store) or products with &ge; 100 reviews (Capterra / Shopify), excluding horizontal tools. Top-1: leader's share of ratings/reviews. 2023: clean base-year demand. YouTube: interest trend on YouTube search. Android: total installs of relevant Google Play apps. Reddit: buyer-voice verdict (S10). RU reviews: verdict from Russian App Store, Google Play and Startpack reviews of the niche's leading products (S10). YT voice / TG voice: verdicts from YouTube comments and from Telegram chats of the niche's users (S10).</p>
+<p class="foot">Score = demand 30 + growth 20 + fragmentation 25 + deals 15 + switching 10, times a trend adjustment; percentiles are taken within a segment (B2C + prosumer / B2B), without the control niches. Verdict: red when a gate fails (G3 platform risk, G5 feasibility, S5 supply concentration); otherwise green at score &ge; __MIN__, else yellow; a manual override in config/overrides.yaml wins. Path: A/B/B-/C grade from the share of the niche's payers needed for your goal, the ticket tier and founder fit. Players: apps with &ge; 1k ratings (App Store) or products with &ge; 100 reviews (Capterra / Shopify), excluding horizontal tools. Top-1: leader's share of ratings/reviews. 2023: clean base-year demand. YouTube: interest trend on YouTube search. Android: total installs of relevant Google Play apps. Reddit: buyer-voice verdict (S10). RU reviews: verdict from Russian App Store, Google Play and Startpack reviews of the niche's leading products (S10). YT voice / TG voice: verdicts from YouTube comments and from Telegram chats of the niche's users (S10).</p>
 </div>
 <script>
 const DATA=__DATA__;
@@ -249,8 +249,9 @@ function chips(){
 }
 function lists(){
   const li=r=>`<li><a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a> <span>— score ${fmt(r.score)}, ${V[r.verdict]}${r.grade&&r.grade!=='—'?', path '+esc(r.grade):''}${r.note?'; '+esc(r.note):''}</span></li>`;
-  document.getElementById('topScore').innerHTML=DATA.filter(r=>r.verdict!=='red').sort((a,b)=>b.score-a.score).slice(0,5).map(li).join('');
-  const g=DATA.filter(r=>r.grade==='A'||r.grade==='B').sort((a,b)=>a.grade.localeCompare(b.grade)||b.score-a.score).slice(0,8);
+  // control niches (tier C) calibrate the formula; they stay in the table, not in the picks
+  document.getElementById('topScore').innerHTML=DATA.filter(r=>r.verdict!=='red'&&r.tier!=='C').sort((a,b)=>b.score-a.score).slice(0,5).map(li).join('');
+  const g=DATA.filter(r=>(r.grade==='A'||r.grade==='B')&&r.tier!=='C').sort((a,b)=>a.grade.localeCompare(b.grade)||b.score-a.score).slice(0,8);
   if(!g.length)document.getElementById('boxPtg').style.display='none';
   document.getElementById('topPtg').innerHTML=g.map(r=>`<li><b style="color:${GR[r.grade]}">${esc(r.grade)}</b> <a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a> <span>— ${esc(r.poslow)}, ticket ${esc(r.ticket||'—')}, fit ${r.fit==null?'—':r.fit}/3; ${esc(r.ptgt)}</span></li>`).join('');
 }
