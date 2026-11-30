@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Консоль niche-finder</title>
+<script>
+(function () {
+  let t = null, side = null;
+  try { t = localStorage.getItem("nf-theme"); side = localStorage.getItem("nf-side"); } catch (e) { /* storage off */ }
+  document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  if (side === "min") document.documentElement.dataset.side = "min";   // the folded run settings, before the first paint
+})();
+</script>
 <style>
 :root {
   --bg: #f5f6f8; --panel: #ffffff; --panel2: #f0f2f5; --line: #e2e5ea; --line2: #d3d8df;
@@ -17,16 +25,15 @@
   --r: 10px; --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .05);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0e1014; --panel: #161920; --panel2: #1c2028; --line: #272c36; --line2: #343a46;
-    --text: #e5e7eb; --muted: #9aa3af; --faint: #69717e;
-    --accent: #7d95ff; --accent-soft: #1f2744; --accent-text: #0e1014;
-    --ok: #4cc38a; --ok-soft: #13271d; --bad: #ff6b5b; --bad-soft: #2c1715; --warn: #f2a450; --warn-soft: #2a1f12;
-    --skip: #7d8592; --skip-soft: #20242c;
-    --v-green: #46c26b; --v-yellow: #e6b429; --v-red: #ff5d52;
-    --shadow: none; color-scheme: dark;
-  }
+/* the head script sets data-theme before the first paint: the saved choice, else the system one */
+:root[data-theme="dark"] {
+  --bg: #0e1014; --panel: #161920; --panel2: #1c2028; --line: #272c36; --line2: #343a46;
+  --text: #e5e7eb; --muted: #9aa3af; --faint: #69717e;
+  --accent: #7d95ff; --accent-soft: #1f2744; --accent-text: #0e1014;
+  --ok: #4cc38a; --ok-soft: #13271d; --bad: #ff6b5b; --bad-soft: #2c1715; --warn: #f2a450; --warn-soft: #2a1f12;
+  --skip: #7d8592; --skip-soft: #20242c;
+  --v-green: #46c26b; --v-yellow: #e6b429; --v-red: #ff5d52;
+  --shadow: none; color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -50,10 +57,45 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .key.on::before { background: var(--ok); }
 .conn { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
 .conn.on { background: var(--ok); }
+.theme { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line2); background: var(--panel2);
+  color: var(--muted); cursor: pointer; display: inline-grid; place-items: center; padding: 0; font-size: 15px; line-height: 1; }
+.theme:hover { color: var(--text); border-color: var(--faint); }
+.theme::before { content: "\263E"; }                          /* light theme on: offer the moon */
+[data-theme="dark"] .theme::before { content: "\2600\FE0E"; }  /* dark theme on: offer the sun, as text, not emoji */
 
 /* layout */
 .layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 16px; padding: 16px; height: calc(100vh - 52px); }
-.setup { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.setup { overflow-y: auto; overflow-x: hidden; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+
+/* run settings fold into a rail that keeps the run and stop buttons: the top-left button or [ ; the state sits on <html>
+   (data-side) and is set before the first paint, so a reload does not flash the open panel */
+.sidetgl { flex: none; width: 30px; height: 30px; margin: 0 -8px 0 -6px; border-radius: 8px; border: 0; background: none; color: var(--muted);
+  cursor: pointer; display: inline-grid; place-items: center; padding: 0; }
+.sidetgl:hover { background: var(--panel2); color: var(--text); }
+.sidetgl svg { width: 18px; height: 18px; }
+.sidetgl .pane { opacity: .4; transition: opacity .2s; }
+[data-side="min"] .sidetgl .pane { opacity: 0; }
+.layout { transition: grid-template-columns .22s ease; }
+[data-side="min"] .layout { grid-template-columns: 52px minmax(0, 1fr); }
+.setup > section, .setup > .actions { min-width: 312px; }   /* no reflow while the column grows back */
+.rail-l { display: none; }
+[data-side="min"] .setup { padding: 12px 0; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--r); box-shadow: var(--shadow); cursor: pointer; overflow: hidden; }
+[data-side="min"] .setup:hover { border-color: var(--line2); }
+[data-side="min"] .setup:hover .rail-l { color: var(--text); }
+[data-side="min"] .setup > section { display: none; }
+[data-side="min"] .rail-l { display: block; flex: 1; writing-mode: vertical-rl; transform: rotate(180deg); text-align: end; white-space: nowrap;
+  font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+[data-side="min"] .actions { min-width: 0; grid-template-columns: 40px; position: static; background: none; padding: 0; gap: 6px; }
+[data-side="min"] .actions .btn { width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 10px; }
+[data-side="min"] #runlbl, [data-side="min"] #runsub, [data-side="min"] .stop-l { display: none; }
+.setup .ico { display: none; width: 16px; height: 16px; }
+[data-side="min"] .ico-play, [data-side="min"] .ico-stop { display: block; }
+[data-side="min"] #run.busy .ico-play { display: none; }
+[data-side="min"] #run.busy:disabled { opacity: 1; cursor: progress; }   /* on the rail the spinner is the only sign of a run */
+[data-side="min"] #run.busy .ico-spin { display: block; animation: nf-spin 1s linear infinite; }
+@keyframes nf-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .layout { transition: none; } [data-side="min"] #run.busy .ico-spin { animation: none; } }
 main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; min-height: 0; min-width: 0; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
 .setup .card { padding: 14px; }
@@ -66,7 +108,7 @@ h2 .tag { text-transform: none; letter-spacing: 0; }
 .presets button { flex: 1; border: 0; background: transparent; padding: 5px 6px; border-radius: 6px; cursor: pointer; color: var(--muted);
   font-size: 12.5px; white-space: nowrap; }
 .presets button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow); font-weight: 550; }
-@media (prefers-color-scheme: dark) { .presets button.on { background: var(--line2); } }
+[data-theme="dark"] .presets button.on { background: var(--line2); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px 4px 8px;
   cursor: pointer; user-select: none; font-size: 13px; background: var(--panel); }
@@ -199,9 +241,14 @@ h2 .tag { text-transform: none; letter-spacing: 0; }
 
 /* log */
 .logp { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 32vh; min-height: 120px; resize: vertical; overflow: hidden; }
-.logp-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.logp-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; }
 .logp-h .t { font-weight: 600; font-size: 13px; }
 .logp-h .sp { flex: 1; }
+.logp-h .fold { border: 0; background: none; padding: 0; width: 18px; color: var(--faint); cursor: pointer; transition: transform .15s; }
+.logp.min { height: auto !important; min-height: 0; resize: none; }   /* !important beats the height a resize drag leaves inline */
+.logp.min .logp-h { border-bottom: 0; }
+.logp.min .log { display: none; }
+.logp.min .fold { transform: rotate(-90deg); }
 .log { margin: 0; overflow: auto; padding: 8px 0; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
 .ln { padding: 0 12px; white-space: pre-wrap; word-break: break-word; }
 .ln .s { color: var(--faint); display: inline-block; min-width: 170px; }
@@ -231,6 +278,7 @@ table.t th { text-align: left; font-size: 11.5px; text-transform: uppercase; let
 table.t td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.t tr:last-child td { border-bottom: 0; }
 table.t .id { color: var(--faint); font-family: var(--mono); font-size: 11.5px; }
+.hint { cursor: help; border-bottom: 1px dotted var(--faint); }
 table.t .num { text-align: right; font-variant-numeric: tabular-nums; }
 .sbar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
 .sbar .tr { flex: 1; height: 6px; background: var(--panel2); border-radius: 9px; overflow: hidden; }
@@ -264,12 +312,50 @@ table.t .num { text-align: right; font-variant-numeric: tabular-nums; }
   border-radius: 9px; z-index: 30; font-size: 13px; max-width: 80vw; }
 
 .layout > *, .setup > *, main > * { min-width: 0; }
-#restable { overflow-x: auto; }
+/* results: .content scrolls the wide table both ways (no scroller of its own, so the header row sticks to the top and
+   the # / niche columns to the left); the controls above are as wide as the view and stay put when it scrolls sideways */
+.content { container-type: inline-size; }
+#tab-res:not([hidden]) { width: max-content; min-width: 100%; }
+#tab-res > :not(#restable) { position: sticky; left: 0; width: 100cqw; }
+table.t.wide { width: max-content; min-width: 100%; }
+table.t.wide td { white-space: nowrap; }
+table.t.wide td.nm { white-space: normal; min-width: 260px; max-width: 340px; }
+table.t.wide td.flags { white-space: normal; min-width: 220px; }
+table.t th { z-index: 2; white-space: nowrap; }
+table.t th[data-k] { cursor: pointer; user-select: none; }
+table.t th[data-dir="desc"]::after { content: " \2193"; color: var(--accent); }
+table.t th[data-dir="asc"]::after { content: " \2191"; color: var(--accent); }
+table.t .stick, table.t .stick2 { position: sticky; background: var(--panel); z-index: 1; }
+table.t th.stick, table.t th.stick2 { z-index: 3; }
+table.t .stick { left: 0; width: 44px; min-width: 44px; }
+table.t .stick2 { left: 44px; box-shadow: 1px 0 0 var(--line); }
+.ev { color: var(--faint); }
+.res-f { padding-top: 0; }
+.res-f .lbl { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-left: 6px; }
+.tops { margin-bottom: 12px; padding: 10px 14px; }
+.tops summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.tops .muted { color: var(--muted); font-weight: 400; }
+.tops .reps { padding: 10px 0 2px; }
+.tops-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px 24px; margin-top: 8px; }
+.tops-b h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 0; font-weight: 600; }
+.tops-b ol { margin: 0; padding-left: 20px; font-size: 13px; }
+.tops-b li { margin: 3px 0; }
+.nmlink { color: var(--accent); text-decoration: none; }
+.nmlink:hover { text-decoration: underline; }
+.segtag { margin-left: 8px; vertical-align: 1px; }
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); height: auto; padding: 12px 16px; }
   .setup { overflow: visible; }
   main { grid-template-rows: auto auto auto; }
   .content { overflow: visible; }
+  #tab-res:not([hidden]) { width: auto; }
+  #tab-res > :not(#restable) { position: static; width: auto; }
+  #restable { overflow-x: auto; }
+  [data-side="min"] .layout { grid-template-columns: minmax(0, 1fr); }
+  [data-side="min"] .setup { flex-direction: row; padding: 8px 12px; }
+  [data-side="min"] .rail-l { writing-mode: horizontal-tb; transform: none; text-align: start; }
+  [data-side="min"] .actions { grid-template-columns: 40px 40px; }
+  .setup > section, .setup > .actions { min-width: 0; }
   .keys, .ws { display: none; }
   .presets { flex-wrap: wrap; }
   .presets button { flex: 1 1 auto; }
@@ -282,14 +368,18 @@ table.t .num { text-align: right; font-variant-numeric: tabular-nums; }
 </head>
 <body>
 <header class="top">
+  <button class="sidetgl" id="sidetgl" type="button" aria-controls="setup" aria-expanded="true"><svg viewBox="0 0 16 16" aria-hidden="true">
+    <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M6.25 3v10" stroke="currentColor" stroke-width="1.5"/><rect class="pane" x="2.5" y="3.5" width="3" height="9" rx=".5" fill="currentColor"/></svg></button>
   <div class="brand"><span class="logo">nf</span>niche-finder <span class="sub">консоль</span></div>
   <span class="conn" id="conn" title="живое соединение"></span>
   <div class="ws" id="ws"></div>
   <div class="keys" id="keys"></div>
+  <button class="theme" id="theme" type="button" title="Светлая / тёмная тема" aria-label="Переключить тему"></button>
 </header>
 
 <div class="layout">
-  <aside class="setup">
+  <aside class="setup" id="setup">
     <section class="card">
       <h2>Рынок</h2>
       <div class="presets" id="mk-pre"></div>
@@ -315,9 +405,13 @@ table.t .num { text-align: right; font-variant-numeric: tabular-nums; }
         <input id="args" placeholder="--dry" spellcheck="false" autocomplete="off">
       </div>
     </section>
+    <div class="rail-l" aria-hidden="true">Настройки прогона</div>
     <div class="actions">
-      <button class="btn primary" id="run" type="button"><span id="runlbl">Запустить</span><small id="runsub"></small></button>
-      <button class="btn danger" id="stop" type="button" disabled>Стоп</button>
+      <button class="btn primary" id="run" type="button"><span id="runlbl">Запустить</span><small id="runsub"></small>
+        <svg class="ico ico-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.2v9.6l7.2-4.8z" fill="currentColor"/></svg>
+        <svg class="ico ico-spin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="24 11" stroke-linecap="round"/></svg></button>
+      <button class="btn danger" id="stop" type="button" disabled title="Остановить прогон" aria-label="Остановить прогон"><span class="stop-l">Стоп</span>
+        <svg class="ico ico-stop" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>
     </div>
   </aside>
 
@@ -338,11 +432,12 @@ table.t .num { text-align: right; font-variant-numeric: tabular-nums; }
       <section id="tab-hist" hidden></section>
     </div>
     <section class="card logp">
-      <div class="logp-h">
+      <div class="logp-h" id="logh">
         <span class="t">Вывод</span>
         <span class="tag" id="logflt" hidden></span>
         <span class="sp"></span>
         <label class="opt" style="margin:0"><input type="checkbox" class="cbx" id="follow" checked> Следить</label>
+        <button class="fold" id="logfold" type="button" aria-controls="log" aria-expanded="true" title="Свернуть вывод" aria-label="Свернуть вывод">▾</button>
       </div>
       <div class="log" id="log"><div class="empty">Здесь появится вывод прогона. Нажмите на стадию, чтобы видеть только её строки.</div></div>
     </section>
@@ -398,7 +493,7 @@ const S = {
   st: null, spec: {markets: [], side: [], tier: []}, sel: new Set(), preview: null, previewErr: "",
   run: null, running: false, plan: null, status: {}, why: {}, secs: {}, startT: {}, last: {}, summary: null,
   logs: [], pendingLog: [], logFilter: "", times: {}, offset: 0, rows: {}, segs: [], folded: new Set(),
-  tab: "pipe", res: {profile: null, data: null, q: "", v: "", board: null},
+  tab: "pipe", res: {profile: null, data: null, q: "", v: "", seg: "", tier: "", path: "", sort: {k: "score", dir: "desc"}, open: {}, board: null},
 };
 const now = () => Date.now() / 1000 + S.offset;
 const stageOf = n => S.st.stages.find(s => s.name === n);
@@ -424,7 +519,8 @@ function toast(msg, ms = 4200) {
 }
 const storeKey = () => "nf-ui:" + S.st.workspace;
 function save() {
-  try { localStorage.setItem(storeKey(), JSON.stringify({spec: S.spec, sel: [...S.sel], keep: $("#keep").checked, tab: S.tab})); } catch (e) { /* storage off */ }
+  try { localStorage.setItem(storeKey(), JSON.stringify({spec: S.spec, sel: [...S.sel], keep: $("#keep").checked, tab: S.tab,
+    logMin: $(".logp").classList.contains("min"), resOpen: S.res.open})); } catch (e) { /* storage off */ }
 }
 function restore() {
   try { return JSON.parse(localStorage.getItem(storeKey()) || "null"); } catch (e) { return null; }
@@ -546,7 +642,21 @@ function renderRunButton() {
   $("#runlbl").textContent = S.running ? "Идёт прогон…" : `Запустить ${n} ${plural(n, "стадию", "стадии", "стадий")}`;
   $("#runsub").textContent = S.preview ? (S.preview.profile ? "профиль " + S.preview.profile : "полный прогон") +
     ` · ${S.preview.niches} ${plural(S.preview.niches, "ниша", "ниши", "ниш")}` : "";
+  const full = [$("#runlbl").textContent, $("#runsub").textContent].filter(Boolean).join(" · ");   // the rail shows only the icon
+  btn.title = full; btn.setAttribute("aria-label", full);
+  btn.classList.toggle("busy", !!S.running);
   $("#stop").disabled = !S.running;
+}
+function setSideMin(min) {   // fold the run settings into the rail; remembered like the theme (the head script reads it)
+  if (min) document.documentElement.dataset.side = "min"; else delete document.documentElement.dataset.side;
+  const b = $("#sidetgl"), label = (min ? "Показать" : "Скрыть") + " настройки прогона (клавиша [)";
+  b.setAttribute("aria-expanded", String(!min)); b.setAttribute("aria-label", label); b.title = label;
+  if (min) $("#setup").title = "Показать настройки прогона"; else $("#setup").removeAttribute("title");
+}
+function toggleSide() {
+  const min = document.documentElement.dataset.side !== "min";
+  setSideMin(min);
+  try { localStorage.setItem("nf-side", min ? "min" : ""); } catch (e) { /* storage off */ }
 }
 
 let previewTimer = null, previewSeq = 0;
@@ -739,7 +849,14 @@ function logNode(ev) {
   const showStage = !S.logFilter;
   return h("div", {class: "ln " + lineClass(ev.line)}, showStage ? h("span", {class: "s"}, ev.stage || "") : null, ev.line);
 }
+function setLogMin(min) {
+  $(".logp").classList.toggle("min", min);
+  const b = $("#logfold"), label = min ? "Развернуть вывод" : "Свернуть вывод";
+  b.setAttribute("aria-expanded", String(!min)); b.setAttribute("aria-label", label); b.title = label;
+  if (!min) $("#log").scrollTop = $("#log").scrollHeight;
+}
 function setLogFilter(n) {
+  if (n) setLogMin(false);   // a click on a stage asks for its lines: show them
   S.logFilter = n;
   const tag = $("#logflt");
   tag.hidden = !n;
@@ -890,28 +1007,37 @@ function renderResults() {
   const profs = [""].concat(S.st.profiles.map(p => p.name));
   const sel = h("select", {onchange: e => { S.res.profile = e.target.value; loadResults(); }},
     ...profs.map(p => h("option", {value: p, selected: p === (S.res.profile || "")}, p ? "профиль " + p : "полный прогон")));
-  const all = boardRows();
-  const vc = {green: 0, yellow: 0, red: 0};
-  for (const r of all) if (r.verdict in vc) vc[r.verdict]++;
+  const all = boardRows(), main = S.res.board !== "ru";
+  const count = (skip, test) => all.filter(r => passes(r, skip) && test(r)).length;
   const base = "/r/" + encodeURIComponent(S.res.profile || "-") + "/";
-  const ru = S.res.board === "ru";
   const boards = d.rows_ru.length ? h("div", {class: "presets", style: "margin:0;width:auto"},
-    ...[["main", "Балл S6", "основной балл (спрос США)"], ["ru", "S6 RU", "российский лидерборд (Wordstat, App Store RU)"]].map(([k, label, title]) =>
+    ...[["main", "Рынок США", "основной лидерборд: спрос в Google США, предложение в App Store и каталогах (s6_score)"], ["ru", "Рынок РФ", "российский лидерборд: спрос в Wordstat, предложение в App Store и Google Play РФ (s6_ru)"]].map(([k, label, title]) =>
       h("button", {type: "button", class: S.res.board === k ? "on" : "", title, onclick: () => { S.res.board = k; S.res.v = ""; renderResults(); }}, label))) : null;
   const search = h("input", {type: "search", placeholder: "Фильтр ниш", value: S.res.q, oninput: e => { S.res.q = e.target.value; renderResultsTable(); }});
+  const tiers = [...new Set(all.map(r => r.tier).filter(Boolean))].sort();
   box.replaceChildren(
-    h("div", {class: "res-h"}, sel, boards,
-      h("div", {class: "vchips"}, ...[["", "все", all.length], ["green", "зелёные", vc.green], ["yellow", "жёлтые", vc.yellow], ["red", "красные", vc.red]].map(([v, label, n]) =>
-        h("button", {type: "button", class: "vchip" + (S.res.v === v ? " on" : ""), onclick: () => { S.res.v = v; renderResults(); }},
-          v ? h("span", {class: "dot " + v}) : null, `${label} ${n}`))),
-      search, h("span", {class: "tag"}, (ru ? d.scored_ru : d.scored) ? "посчитано " + ago(ru ? d.scored_ru : d.scored) : "ещё не посчитано"),
-      d.pending ? h("span", {class: "tag accent"}, "перевожу названия…") : null),
-    h("div", {class: "reps"},
+    h("div", {class: "res-h"}, sel, boards, search,
+      h("span", {class: "tag"}, (main ? d.scored : d.scored_ru) ? "посчитано " + ago(main ? d.scored : d.scored_ru) : "ещё не посчитано"),
+      d.pending ? h("span", {class: "tag accent"}, "перевожу таблицу…") : null,
       d.reports.some(r => r.name === "leaderboard.html") ? h("a", {class: "rep main", href: base + "leaderboard.html?lang=ru", target: "_blank", rel: "noopener",
-        title: "первое открытие переводит лидерборд и все паспорта; потом он открывается сразу"}, "Открыть лидерборд ↗") : null,
-      ...d.reports.filter(r => r.name.endsWith(".md")).map(r => h("button", {type: "button", class: "rep", title: r.name + " · обновлён " + ago(r.mtime),
-        onclick: () => openReport(S.res.profile || "", r.name)}, r.title || r.name.replace(/\.md$/, ""))),
-      d.passports ? h("span", {class: "tag"}, d.passports + " " + plural(d.passports, "паспорт", "паспорта", "паспортов")) : null),
+        title: "тот же список одним файлом: его можно открыть без консоли или переслать"}, "Открыть лидерборд ↗") : null),
+    foldBlock("reps", "Отчёты", `${d.reports.filter(r => r.name.endsWith(".md")).length}` + (d.passports ? ` · ${d.passports} ${plural(d.passports, "паспорт", "паспорта", "паспортов")}` : ""),
+      h("div", {class: "reps"}, ...d.reports.filter(r => r.name.endsWith(".md")).map(r => h("button", {type: "button", class: "rep", title: r.name + " · обновлён " + ago(r.mtime),
+        onclick: () => openReport(S.res.profile || "", r.name)}, r.title || r.name.replace(/\.md$/, ""))))),
+    all.length ? topsBlock(all) : "",   // replaceChildren prints a null as the text "null"
+    h("div", {class: "res-h res-f"},
+      h("span", {class: "lbl"}, "Сегмент"),
+      presetGroup("seg", [["", "Все", "все сегменты"],
+        ["b2b", `B2B ${count("seg", r => segOf(r) === "b2b")}`, b2bSides().map(s => LABEL.side[s] || s).join(" + ")],
+        ["b2c", `B2C ${count("seg", r => segOf(r) === "b2c")}`, b2cSides().map(s => LABEL.side[s] || s).join(" + ") + ": одна когорта балла"]]),
+      h("div", {class: "vchips"}, ...[["", "все"], ["green", "зелёные"], ["yellow", "жёлтые"], ["red", "красные"]].map(([v, label]) =>
+        h("button", {type: "button", class: "vchip" + (S.res.v === v ? " on" : ""), onclick: () => { S.res.v = v; renderResults(); }},
+          v ? h("span", {class: "dot " + v}) : null, `${label} ${count("v", r => !v || r.verdict === v)}`))),
+      main ? h("span", {class: "lbl"}, "Тир") : null,
+      main ? presetGroup("tier", [["", "Все"], ...tiers.map(t => [t, `${t} ${count("tier", r => r.tier === t)}`, tipText("tier", t)])]) : null,
+      main ? h("span", {class: "lbl"}, "Путь") : null,
+      main ? presetGroup("path", [["", "Все", tipText(null, "path")], ...PATHS.map(g => [g, `${g} ${count("path", r => pathOf(r) === g)}`, tipText("grade", g)]),
+        ["none", `без оценки ${count("path", r => pathOf(r) === "none")}`, "красные, исключённые и ниши без оценки размера"]]) : null),
     h("div", {class: "card", id: "restable"}));
   renderResultsTable();
 }
@@ -919,23 +1045,127 @@ function boardRows() {
   const d = S.res.data;
   return S.res.board === "ru" ? d.rows_ru : d.rows;
 }
+function foldBlock(key, title, note, body) {   // a collapsible card above the results table; open or closed is remembered
+  return h("details", {class: "card tops", open: !!S.res.open[key], ontoggle: e => { S.res.open[key] = e.target.open; save(); }},
+    h("summary", {}, title + " ", h("span", {class: "muted"}, note)), body);
+}
+function presetGroup(key, opts) {
+  return h("div", {class: "presets", style: "margin:0;width:auto"}, ...opts.map(([v, label, title]) =>
+    h("button", {type: "button", class: S.res[key] === v ? "on" : "", title: title || null, onclick: () => { S.res[key] = v; renderResults(); }}, label)));
+}
+/* ---------- results table: the leaderboard's columns (s7_html.board_rows), sortable, with hover help ---------- */
+const PATHS = ["A", "B", "B-", "C"];
+const GRADE_RANK = {A: 0, B: 1, "B-": 2, C: 3, "?": 4, "—": 5, "": 6};
+const GRADE_COLOR = {A: "var(--v-green)", B: "var(--accent)", "B-": "var(--v-yellow)", C: "var(--v-red)"};
+const segOf = r => S.st.b2c_sides.includes(r.side) ? "b2c" : "b2b";   // the score cohorts: B2C + prosumer / B2B
+const pathOf = r => PATHS.includes(r.grade) ? r.grade : "none";
+const nfmt = (v, d = 0) => v == null || v === "" ? "—" : Number(v).toLocaleString("ru-RU", {maximumFractionDigits: d});
+const pctf = v => v == null || v === "" ? "—" : Math.round(v * 100) + "%";
+const dash = v => !v || v === "NA" ? "—" : v;
+const numOrNull = v => v == null || v === "" || isNaN(+v) ? null : +v;
+const hinted = (text, tip) => tip ? h("span", {class: "hint", title: tip}, text) : text;
+function tipText(kind, key) {   // kind null: a top-level tip ("path"); {A} {B} {FIT} from config/ceiling.yaml
+  const d = S.res.data, g = d.grade_cfg || {}, tips = d.tips || {};
+  const t = kind ? (tips[kind] || {})[key] : tips[key];
+  return (t || "").replace(/\{A\}/g, pctf(g.a)).replace(/\{B\}/g, pctf(g.b)).replace(/\{FIT\}/g, g.fit);
+}
+function passes(r, skip) {   // every filter of the results but `skip`, so each filter counts under the others
+  const main = S.res.board !== "ru";
+  return (skip === "seg" || !S.res.seg || segOf(r) === S.res.seg)
+    && (skip === "v" || !S.res.v || r.verdict === S.res.v)
+    && (!main || skip === "tier" || !S.res.tier || r.tier === S.res.tier)
+    && (!main || skip === "path" || !S.res.path || pathOf(r) === S.res.path);
+}
+const priceMonthly = r => { const m = /\$([\d.]+)\/(mo|yr)/.exec(r.price || ""); return m ? (m[2] === "yr" ? m[1] / 12 : +m[1]) : null; };
+const openPassport = r => openReport(S.res.profile || "", "passports/" + r.niche_id + ".md");
+// a link, not a button: a long name wraps as text, so a list number stays on its first line and the tag follows the last word
+const nicheLink = r => h("a", {href: "#", class: "nmlink", title: "открыть паспорт" + (r.name_en && r.name_en !== r.name ? " · " + r.name_en : ""),
+  onclick: e => { e.preventDefault(); openPassport(r); }}, r.name);
+const segTag = r => h("span", {class: "tag segtag", title: LABEL.side[r.side] || r.side}, segOf(r).toUpperCase());   // the score cohort; the exact side on hover
+// a column: k = row key and sort key; val = sort value (default: the number, else the text); cell = content;
+// title = the cell's hover text; tip = the header's; num = right-aligned and sorted high to low first
+const COL = {
+  name: {k: "name", label: "Ниша", cls: "nm stick2", cell: r => [nicheLink(r), segTag(r), h("div", {class: "id"}, r.niche_id)]},
+  side: {k: "side", label: "Сегмент", cell: r => LABEL.side[r.side] || r.side},
+  score: {k: "score", label: "Балл", desc: true, cell: r => h("div", {class: "sbar"}, h("span", {class: "tr"}, h("i", {style: `width:${Math.min(100, +r.score || 0)}%`})), h("b", {}, (+r.score || 0).toFixed(1))),
+    tip: () => S.res.board === "ru" ? null : "Спрос 30 + рост 20 + раздробленность 25 + сделки 15 + переключение 10, с поправкой на тренд. Перцентили считаются внутри сегмента (B2C с просьюмерами или B2B) без контрольных ниш."},
+  verdict: {k: "verdict", label: "Вердикт", val: r => ({green: 0, yellow: 1, red: 2})[r.verdict], title: r => r.verdict_note,
+    cell: r => [h("span", {class: "dot " + r.verdict}), " ", VERDICT[r.verdict] || r.verdict],
+    tip: () => S.res.board === "ru" ? "Причина вердикта видна при наведении на ячейку." : `Красный, если не пройден гейт: G3 платформенный риск, G5 реализуемость или концентрация предложения S5. Иначе зелёный при балле от ${S.res.data.green_min}, ниже жёлтый. Ручной вердикт из config/overrides.yaml важнее. Причина вердикта видна при наведении на ячейку.`},
+  flags: {k: "flags", label: "Гейты · флаги", cls: "flags", nosort: true, title: r => r.flags,
+    tip: "Проваленные гейты и флаги. Серые метки справочные, в балл они не входят.",
+    cell: r => [[r.gates_failed, r.flags].filter(Boolean).join(" · "), r.ev ? h("span", {class: "ev", title: "справочно, в балл не входит"}, " " + r.ev) : null]},
+};
+const COLS_MAIN = [COL.name, COL.side,
+  {k: "tier", label: "Тир", cell: r => hinted(r.tier, tipText("tier", r.tier)),
+    tip: "Тир шорт-листа из config/shortlist.yaml. Фильтр «Тир» слева использует тир каталога из niches.yaml: буквы те же, значения другие."},
+  COL.score, COL.verdict,
+  {k: "grade", label: "Путь", val: r => GRADE_RANK[r.grade] ?? 9, tip: () => tipText(null, "path"),
+    title: r => [tipText("grade", r.grade), r.ptgt].filter(Boolean).join("\n\n"),
+    cell: r => h("span", {class: "hint"}, PATHS.includes(r.grade) || r.grade === "?" ? h("b", {style: `color:${GRADE_COLOR[r.grade] || "var(--muted)"}`}, r.grade) : r.grade === "—" ? "искл." : "—")},
+  {k: "sharelow", label: "Доля для цели", num: true, title: r => r.poslow, cell: r => r.sharelow == null ? "—" : r.sharelow > 2 ? ">200%" : pctf(r.sharelow),
+    tip: "Какая доля платящих клиентов ниши нужна для нижней цели по доходу. При наведении на ячейку видно, какое место в нише это означает."},
+  {k: "ticket", label: "Чек", val: r => ({"<50": 0, "50-250": 1, ">250": 2})[r.ticket] ?? null, cell: r => r.ticket || "—",
+    tip: "Ценовой уровень по медианной цене в месяц: до $50, от $50 до $250 или выше. Клиенты дорогой подписки обычно остаются дольше."},
+  {k: "fit", label: "Fit", num: true, cell: r => r.fit == null ? "—" : r.fit,
+    tip: "Ваше соответствие нише от 0 до 3: из config/overrides.yaml, иначе default_fit из nf.yaml. 0 означает, что ниша вне вашей компетенции."},
+  {k: "demand", label: "Спрос/мес", num: true, cell: r => nfmt(r.demand), tip: "Поисковый спрос в США в месяц по запросам категории (Google Keyword Planner)."},
+  {k: "demand2023", label: "2023", num: true, cell: r => nfmt(r.demand2023), tip: "Спрос базового 2023 года, очищенный от всплесков."},
+  {k: "cpc", label: "CPC", num: true, cell: r => r.cpc == null ? "—" : "$" + nfmt(r.cpc, r.cpc < 10 ? 1 : 0), tip: "Средняя цена клика в Google Ads, в долларах."},
+  {k: "kp", label: "KP", cell: r => dash(r.kp), tip: "Тренд спроса по Keyword Planner."},
+  {k: "gt", label: "Trends", cell: r => dash(r.gt), tip: "Тренд интереса в Google Trends."},
+  {k: "yt", label: "YouTube", cell: r => dash(r.yt), tip: "Тренд интереса в поиске YouTube."},
+  {k: "rv", label: "Reddit", title: r => r.rvt, cell: r => dash(r.rv), tip: "Голос покупателей на Reddit (S10). Подробности при наведении на ячейку."},
+  {k: "qv", label: "Отзывы RU", title: r => r.qvt, cell: r => dash(r.qv), tip: "Вердикт по русским отзывам на ведущие продукты ниши в App Store, Google Play и на Startpack (S10)."},
+  {k: "yv", label: "YT голос", title: r => r.yvt, cell: r => dash(r.yv), tip: "Вердикт по комментариям на YouTube (S10)."},
+  {k: "tv", label: "TG голос", title: r => r.tvt, cell: r => dash(r.tv), tip: "Вердикт по чатам Telegram, где общаются пользователи ниши (S10)."},
+  {k: "players", label: "Игроки", num: true, val: r => r.manual || r.src === "na" ? null : r.players, title: r => r.src,
+    cell: r => r.manual ? "вручную" : r.src === "na" ? "—" : nfmt(r.players),
+    tip: "Приложения от 1000 оценок в App Store или продукты от 100 отзывов на Capterra и Shopify, без горизонтальных инструментов."},
+  {k: "top1", label: "Топ-1", num: true, val: r => r.manual || r.src === "na" ? null : r.top1, title: r => r.top1name,
+    cell: r => r.manual || r.src === "na" ? "—" : pctf(r.top1), tip: "Доля лидера в оценках или отзывах. Имя лидера видно при наведении на ячейку."},
+  {k: "price", label: "Цена", val: priceMonthly, cell: r => (r.price || "—").replace("/mo", "/мес").replace("/yr", "/год").replace("/user", "/польз."),
+    tip: "Медианная стартовая цена конкурентов. Сортировка пересчитывает годовые цены в месячные."},
+  {k: "gp", label: "Android", num: true, cell: r => r.gp ? (r.gp >= 1e6 ? nfmt(r.gp / 1e6, 1) + " млн" : nfmt(r.gp / 1e3) + " тыс.") : "—",
+    tip: "Сумма установок подходящих приложений в Google Play."},
+  COL.flags];
+const COLS_RU = [COL.name, COL.side, {k: "demand", label: "Спрос RU", num: true, cell: r => nfmt(r.demand), tip: "Спрос в России в месяц (Wordstat)."},
+  COL.score, COL.verdict, COL.flags];
+function topsBlock(all) {   // the leaderboard's two top lists, within the chosen segment, without control niches
+  const pool = all.filter(r => r.tier !== "C" && (!S.res.seg || segOf(r) === S.res.seg));
+  const byScore = pool.filter(r => r.verdict !== "red").sort((a, b) => b.score - a.score).slice(0, 5);
+  const byPath = pool.filter(r => r.grade === "A" || r.grade === "B").sort((a, b) => GRADE_RANK[a.grade] - GRADE_RANK[b.grade] || b.score - a.score).slice(0, 8);
+  const li = (r, extra, title) => h("li", {}, nicheLink(r), segTag(r), h("span", {class: "muted", title: title || null}, " · " + extra));
+  return foldBlock("tops", "Лучшие ниши", (S.res.seg ? S.res.seg.toUpperCase() + ", " : "") + "без контрольных",
+    h("div", {class: "tops-b"},
+      h("div", {}, h("h3", {}, "По баллу, не красные"), h("ol", {}, ...byScore.map(r =>
+        li(r, `балл ${nfmt(r.score, 1)}, ${VERDICT[r.verdict]}${PATHS.includes(r.grade) ? ", путь " + r.grade : ""}`, r.verdict_note)))),
+      byPath.length ? h("div", {}, h("h3", {}, "По пути к цели, A и B"), h("ol", {}, ...byPath.map(r =>
+        li(r, `путь ${r.grade}, ${r.poslow || "—"}, чек ${r.ticket || "—"}, соответствие ${r.fit ?? "—"}/3`, [tipText("grade", r.grade), r.ptgt].filter(Boolean).join("\n\n"))))) : null));
+}
 function renderResultsTable() {
   const d = S.res.data, box = $("#restable");
   if (!box) return;
-  const q = S.res.q.toLowerCase(), all = boardRows();
-  const rows = all.filter(r => (!S.res.v || r.verdict === S.res.v) && (!q || [r.name, r.name_en, r.niche_id, r.flags].join(" ").toLowerCase().includes(q)));
-  if (!all.length) { box.replaceChildren(h("div", {class: "empty"}, d.error || (S.res.board === "ru" ? "В этом профиле ещё нет score_ru.csv: запустите s6_ru." : "В этом профиле ещё нет score_final.csv: запустите S6 (пресет «Пересчёт») после S3 и S5."))); return; }
-  box.replaceChildren(h("table", {class: "t"},
-    h("thead", {}, h("tr", {}, h("th", {class: "num"}, "#"), h("th", {}, "Ниша"), h("th", {}, "Сегмент"), h("th", {}, S.res.board === "ru" ? "Спрос RU" : "Тир"), h("th", {}, "Балл"), h("th", {}, "Вердикт"), h("th", {}, "Гейты · флаги"))),
-    h("tbody", {}, ...rows.map((r, i) => h("tr", {},
-      h("td", {class: "num"}, i + 1),
-      h("td", {}, h("button", {type: "button", class: "linkbtn", style: "font-size:13px;text-align:left",
-        title: "открыть паспорт" + (r.name_en && r.name_en !== r.name ? " · " + r.name_en : ""),
-        onclick: () => openReport(S.res.profile || "", "passports/" + r.niche_id + ".md")}, r.name), h("div", {class: "id"}, r.niche_id)),
-      h("td", {}, LABEL.side[r.side] || r.side), h("td", {class: S.res.board === "ru" ? "num" : ""}, S.res.board === "ru" ? (r.demand ? Number(r.demand).toLocaleString("ru-RU") : "") : r.tier),
-      h("td", {}, h("div", {class: "sbar"}, h("span", {class: "tr"}, h("i", {style: `width:${Math.min(100, +r.score || 0)}%`})), h("b", {}, (+r.score || 0).toFixed(1)))),
-      h("td", {title: r.verdict_note, style: "white-space:nowrap"}, h("span", {class: "dot " + r.verdict}), " ", VERDICT[r.verdict] || r.verdict),
-      h("td", {class: "flags", title: r.flags}, [r.gates_failed, r.flags].filter(Boolean).join(" · ")))))));
+  const ru = S.res.board === "ru", cols = ru ? COLS_RU : COLS_MAIN, all = boardRows();
+  if (!all.length) { box.replaceChildren(h("div", {class: "empty"}, d.error || (ru ? "В этом профиле ещё нет score_ru.csv: запустите s6_ru." : "В этом профиле ещё нет score_final.csv: запустите S6 (пресет «Пересчёт») после S3 и S5."))); return; }
+  const q = S.res.q.toLowerCase();
+  const rows = all.filter(r => passes(r) && (!q || [r.name, r.name_en, r.niche_id, r.flags].join(" ").toLowerCase().includes(q)));
+  const col = cols.find(c => c.k === S.res.sort.k && !c.nosort) || COL.score;
+  const val = col.val || (r => numOrNull(r[col.k]) ?? (r[col.k] || null));
+  const sgn = S.res.sort.k === col.k && S.res.sort.dir === "asc" ? 1 : -1;
+  rows.sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x == null || y == null) return (x == null) - (y == null);   // empty values go last either way
+    return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ru")) * sgn;
+  });
+  const cls = c => [c.num ? "num" : "", c.cls || ""].join(" ").trim() || null;
+  const sortBy = c => { S.res.sort = S.res.sort.k === c.k ? {k: c.k, dir: S.res.sort.dir === "desc" ? "asc" : "desc"} : {k: c.k, dir: c.num || c.desc ? "desc" : "asc"}; renderResultsTable(); };
+  box.replaceChildren(h("table", {class: "t wide"},
+    h("thead", {}, h("tr", {}, h("th", {class: "num stick"}, "#"), ...cols.map(c => h("th", {class: cls(c), title: (typeof c.tip === "function" ? c.tip() : c.tip) || null,
+      "data-k": c.nosort ? null : c.k, "data-dir": col === c ? (sgn > 0 ? "asc" : "desc") : null, onclick: c.nosort ? null : () => sortBy(c)}, c.label)))),
+    h("tbody", {}, ...rows.map((r, i) => h("tr", {}, h("td", {class: "num stick"}, i + 1),
+      ...cols.map(c => h("td", {class: cls(c), title: (c.title && c.title(r)) || null}, c.cell(r))))))));
+  if (!rows.length) box.append(h("div", {class: "empty"}, "Под выбранные фильтры не попала ни одна ниша."));
 }
 function renderHistory() {
   const box = $("#tab-hist");
@@ -1108,9 +1338,27 @@ async function init() {
   const names = new Set(S.st.stages.map(s => s.name));
   S.sel = new Set(saved && saved.sel ? saved.sel.filter(n => names.has(n)) : inAll());
   if (saved && saved.keep) $("#keep").checked = true;
+  if (saved && saved.logMin) setLogMin(true);
+  if (saved && saved.resOpen) S.res.open = saved.resOpen;
+  setSideMin(document.documentElement.dataset.side === "min");   // labels for the state the head script set
+  $("#sidetgl").onclick = toggleSide;
+  $("#setup").addEventListener("click", e => { if (document.documentElement.dataset.side === "min" && !e.target.closest("button")) toggleSide(); });
+  document.addEventListener("keydown", e => {   // [ by key position, so the Russian layout (х) works too
+    if (e.code !== "BracketLeft" || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault(); toggleSide();
+  });
+  $("#logh").addEventListener("click", e => {
+    if (e.target.closest("label, #logflt")) return;   // the follow checkbox and the filter tag keep their own clicks
+    setLogMin(!$(".logp").classList.contains("min")); save();
+  });
   renderHeader(); buildPipeline(); autoFold(); renderAll(); refreshPreview();
   $("#run").onclick = startRun; $("#stop").onclick = stopRun;
   $("#keep").onchange = save;
+  $("#theme").onclick = () => {
+    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("nf-theme", t); } catch (e) { /* storage off */ }
+  };
   $("#argshelp").onclick = () => { const n = [...S.sel][0]; if (n) openHelp(n); };
   $("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (b) setTab(b.dataset.tab); });
   $("#dclose").onclick = closeDrawer; $("#scrim").onclick = closeDrawer;

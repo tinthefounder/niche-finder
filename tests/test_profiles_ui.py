@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -334,3 +335,42 @@ def test_niche_names_are_asked_apart_and_tags_are_polished(tmp_path, monkeypatch
     assert sorted(translate.NICHE_NOTE in s for s in systems) == [False, True]   # one call per kind
     assert tr.get("[control red] Notes") == "[контроль: красный] NOTES"
     assert translate.polish("trend **FLAT**, [контрольная зелёная] x") == "trend **ровно**, [контроль: зелёный] x"
+
+
+def test_every_russian_leaderboard_replacement_matches_the_page():
+    # a pair whose English side drifted from s7_html.PAGE would leave that string English without an error
+    from nichefinder.stages import s7_html
+    assert [en for en, _ in ru.LEADERBOARD_JS if en not in s7_html.PAGE] == []
+
+
+def test_results_table_has_the_leaderboard_columns(tmp_path, monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    ws = make_ws(tmp_path)
+    out = tmp_path / "data" / "out"
+    out.mkdir(parents=True)
+    (out / "score_final.csv").write_text(
+        "niche_id,tier,verdict,score,demand_us,cpc,trend_kp,trend_gt,gate_s5,supply_src,flags,supply_players,supply_top1_share,"
+        "supply_top1,gates_failed,verdict_note\n"
+        "dog-daycare,A,yellow,61.5,1200,4.5,UP,FLAT,PASS,capterra,,12,0.3,PetExec,,score 61.5 < 70\n"
+        "budget-app,B,red,40,9000,1.2,DOWN,NA,FAIL,appstore,S5:conc,3,0.8,YNAB,S5,S5 failed\n", encoding="utf-8")
+    (out / "supply_deep.csv").write_text(
+        "niche_id,b2c_median_monthly,b2c_median_yearly,b2b_median_monthly,b2b_price_unit,demand_2023\n"
+        "dog-daycare,,,99,account,1000\nbudget-app,8,,,,8500\n", encoding="utf-8")
+    (out / "path_to_goal.csv").write_text(
+        "niche_id,grade,position_low,share_low,ticket_tier,founder_fit,payers_low,price_month,size_proxy\n"
+        "dog-daycare,B,top-3,0.12,50-250,2,500,99,Capterra\n", encoding="utf-8")
+    (tmp_path / "config" / "ceiling.yaml").write_text("grade: {a_max_share: 0.05, b_max_share: 0.25, a_min_fit: 3}\n", encoding="utf-8")
+    res = ui.App(ws).results("-", lang="ru")
+    assert not res["error"] and [r["niche_id"] for r in res["rows"]] == ["dog-daycare", "budget-app"]   # by score
+    dog = res["rows"][0]
+    assert (dog["side"], dog["tier"], dog["grade"], dog["sharelow"], dog["price"]) == ("b2b-smb", "A", "B", 0.12, "$99/mo")
+    assert dog["verdict_note"] == "score 61.5 < 70" and dog["gates_failed"] == "" and dog["md"] == ""   # console names, no passports
+    assert "500 payers" in dog["ptgt"] and res["rows"][1]["grade"] == ""   # red niches get no grade
+    assert [r["cohort"] for r in res["rows"]] == ["B2B", "B2C"]   # the score cohort of b2b-smb and b2c
+    assert res["grade_cfg"] == {"a": 0.05, "b": 0.25, "fit": 3} and res["tips"] is ru.TIPS
+
+
+def test_russian_tips_mirror_the_english_ones():
+    from nichefinder.stages import s7_html
+    shape = lambda d: {k: shape(v) if isinstance(v, dict) else sorted(re.findall(r"\{\w+\}", v)) for k, v in d.items()}   # noqa: E731
+    assert shape(ru.TIPS) == shape(s7_html.TIPS)   # same keys and the same {A} {B} {FIT} placeholders

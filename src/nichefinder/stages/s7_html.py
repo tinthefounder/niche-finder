@@ -24,6 +24,48 @@ NEEDS: tuple[str, ...] = ()
 
 SIDE = {"b2c": "B2C", "prosumer": "Prosumer", "b2b-smb": "B2B-SMB", "b2b-mid": "B2B-mid"}
 
+# Hover help of the leaderboard and of the `nf ui` results; ui/ru.py TIPS is the Russian twin with the same keys.
+# {A} {B} {FIT} are filled in the page from config/ceiling.yaml (grade_cfg).
+# shortcut: the tier texts hardcode the S3 rules (G2 at 50%, ~80% cut); move them to config if those rules start changing
+TIPS = {
+    "path": "Path to goal: how realistic the income goal from nf.yaml is in this niche. The grade weighs the share of "
+            "paying customers you need for the lower goal, the price tier and your fit (0-3).",
+    "tier": {
+        "A": "Shortlist tier A: passed all three S3 filters\nG0: the category has search demand\nG1: demand is not falling\n"
+             "G2: the leader holds at most 50% of brand searches",
+        "B": "Shortlist tier B: failed only G2\nOne brand holds more than 50% of brand searches, but demand is substantial "
+             "and the leader stays below ~80%. G2 counts only 3-5 hand-listed brands, so S5 re-checks concentration in "
+             "app stores and directories.",
+        "C": "Shortlist tier C: control niche\nIts colour is known in advance and stands in its name, e.g. [control red]. "
+             "If the verdict disagrees, check the scoring.",
+    },
+    "grade": {
+        "A": "Path A: the goal does not require leading the niche\nFor the lower goal you need at most {A} of its paying "
+             "customers, the ticket is $50/month or more, and your fit is {FIT} or higher.",
+        "B": "Path B: a top-3 place is enough for the goal\nYou need at most {B} of the paying customers, and either the "
+             "ticket is $50/month or more or your fit is {FIT} or higher.",
+        "B-": "Path B-: the share of B, with a weak ticket and fit\nYou need at most {B} of the paying customers, but the "
+              "ticket is under $50/month and your fit is below {FIT}. Small tickets churn fast, so the race comes down "
+              "to acquisition cost.",
+        "C": "Path C: the goal requires leading the niche\nYou need more than {B} of its paying customers. Fit 0 also "
+             "gives C: the niche lies outside your competence.",
+        "—": "Excluded: config/overrides.yaml sets excluded: true for this niche.",
+        "?": "No grade: the size of the niche in paying customers is unknown.",
+        "": "No grade: the niche is red, and s6_ceiling grades only green and yellow niches.",
+    },
+}
+
+
+def tips_json(tips: dict) -> str:
+    """TIPS as the page embeds it; ui swaps this exact text for the Russian twin."""
+    return json.dumps(tips, ensure_ascii=False).replace("</", "<\\/")
+
+
+def grade_cfg(ws: Workspace) -> dict:
+    """The path-to-goal thresholds the grade tooltips quote, read as s6_ceiling reads them."""
+    gr = (ws.load_config("ceiling.yaml", {}) or {}).get("grade", {})
+    return {"a": gr.get("a_max_share", 0.08), "b": gr.get("b_max_share", 0.20), "fit": gr.get("a_min_fit", 2)}
+
 
 def num(v):
     try:
@@ -85,7 +127,8 @@ def md_to_html(md: str) -> str:
     return "\n".join(out)
 
 
-def run(ws: Workspace, args: argparse.Namespace) -> None:
+def board_rows(ws: Workspace, with_md: bool = True) -> list[dict]:
+    """One row per scored niche: what the leaderboard shows and `nf ui` lists. with_md adds the passport as HTML."""
     niches = {x["id"]: x for x in nf_niches.load_niches(ws)}
     manual = nf_niches.overrides(ws)
     sc_path = ws.out("score_final.csv")
@@ -109,7 +152,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         nid = s["niche_id"]
         x, sp, m = niches[nid], supply[nid], manual.get(nid) or {}
         pp = ws.report(f"passports/{nid}.md")
-        md = md_to_html(pp.read_text(encoding="utf-8")) if pp.is_file() else ""
+        md = md_to_html(pp.read_text(encoding="utf-8")) if with_md and pp.is_file() else ""
         price = ""
         if num(sp["b2c_median_monthly"]):
             price = f"${num(sp['b2c_median_monthly']):.0f}/mo"
@@ -120,7 +163,8 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         pg = ptg.get(nid) or {}
         o = off.get(nid) or {}
         row = {
-            "id": nid, "name": x.get("name", nid), "who": x.get("who", ""), "side": SIDE.get(x["side"], x["side"]), "geo": x["geo"], "tier": s["tier"],
+            "id": nid, "name": x.get("name", nid), "who": x.get("who", ""), "side": SIDE.get(x["side"], x["side"]), "sidecode": x["side"],
+            "cohort": "B2C" if x["side"] in nf_niches.B2C_SIDES else "B2B", "geo": x["geo"], "tier": s["tier"],
             "verdict": s["verdict"], "score": num(s["score"]), "demand": num(s["demand_us"]), "demand2023": num(sp["demand_2023"]),
             "cpc": num(s["cpc"]), "kp": s["trend_kp"], "gt": s["trend_gt"], "src": "na" if s["gate_s5"] == "NA" else s["supply_src"], "manual": "S5:manual" in s["flags"],
             "players": num(s["supply_players"]), "top1": num(s["supply_top1_share"]), "top1name": s["supply_top1"],
@@ -138,13 +182,17 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
             v, l = rvoice[nid], rllm.get(nid)
             row["rv"], why = reddit_verdict(v, l)
             row["rvt"] = f"{why}; {int(v['posts']):,} posts, {int(v['comments']):,} comments; brand voice: {v['brand_top3'] or '—'}"
+    return rows
 
-    counts = {v: sum(1 for r in rows if r["verdict"] == v) for v in ("green", "yellow", "red")}
+
+def run(ws: Workspace, args: argparse.Namespace) -> None:
+    rows = board_rows(ws)
+    counts ={v: sum(1 for r in rows if r["verdict"] == v) for v in ("green", "yellow", "red")}
     n_a = sum(1 for r in rows if r["grade"] == "A")
     sides = sorted({r["side"] for r in rows})
     tiers = sorted({r["tier"] for r in rows})
     data = json.dumps(rows, ensure_ascii=False).replace("</", "<\\/")
-    page = (PAGE.replace("__DATA__", data).replace("__G__", str(counts["green"])).replace("__Y__", str(counts["yellow"]))
+    page = (PAGE.replace("__DATA__", data).replace("__GRADECFG__", json.dumps(grade_cfg(ws))).replace("__TIP__", tips_json(TIPS)).replace("__G__", str(counts["green"])).replace("__Y__", str(counts["yellow"]))
             .replace("__R__", str(counts["red"])).replace("__N__", str(len(rows))).replace("__A__", str(n_a))
             .replace("__SIDES__", json.dumps(sides)).replace("__TIERS__", json.dumps(tiers))
             .replace("__MIN__", str(ws.setting("verdict.green_min_score", 70))))
@@ -156,9 +204,17 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
 PAGE = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Niche Finder leaderboard</title>
+<script>
+(function(){let t=null;try{t=localStorage.getItem('nf-theme')}catch(e){}
+document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');})();
+</script>
 <style>
-:root{--bg:#F5F6F2;--panel:#FFFFFF;--ink:#1A2320;--ink2:#56605C;--ink3:#8A938F;--line:#DDE2DC;--accent:#0E6B5F;--green:#1E7F5C;--green-bg:#E3F3EA;--yellow:#9A6A0B;--yellow-bg:#FBF0D3;--red:#A6392B;--red-bg:#F8E1DC;--hover:#EEF1EC;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-@media (prefers-color-scheme: dark){:root{--bg:#151A18;--panel:#1D2321;--ink:#E8ECE9;--ink2:#A9B2AD;--ink3:#737C78;--line:#2C3431;--accent:#6CC3B2;--green:#6CCB9B;--green-bg:#1B3328;--yellow:#E3B85A;--yellow-bg:#3A2F14;--red:#E8836F;--red-bg:#3D211C;--hover:#242B28}}
+:root{--bg:#F5F6F2;--panel:#FFFFFF;--ink:#1A2320;--ink2:#56605C;--ink3:#8A938F;--line:#DDE2DC;--accent:#0E6B5F;--green:#1E7F5C;--green-bg:#E3F3EA;--yellow:#9A6A0B;--yellow-bg:#FBF0D3;--red:#A6392B;--red-bg:#F8E1DC;--hover:#EEF1EC;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color-scheme:light}
+:root[data-theme="dark"]{--bg:#151A18;--panel:#1D2321;--ink:#E8ECE9;--ink2:#A9B2AD;--ink3:#737C78;--line:#2C3431;--accent:#6CC3B2;--green:#6CCB9B;--green-bg:#1B3328;--yellow:#E3B85A;--yellow-bg:#3A2F14;--red:#E8836F;--red-bg:#3D211C;--hover:#242B28;color-scheme:dark}
+.theme{position:fixed;top:14px;right:14px;z-index:5;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink2);cursor:pointer;display:grid;place-items:center;padding:0;font-size:16px;line-height:1}
+.theme:hover{color:var(--ink);border-color:var(--ink3)}
+.theme::before{content:"\263E"}
+[data-theme="dark"] .theme::before{content:"\2600\FE0E"}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45;padding:28px 20px 60px}
 .wrap{max-width:1180px;margin:0 auto}
@@ -206,8 +262,11 @@ tr.detail td{background:var(--bg);padding:0}
 .pass code{font-family:var(--mono);font-size:12.5px;background:var(--hover);padding:0 4px;border-radius:3px}
 .foot{color:var(--ink3);font-size:13px;margin-top:22px;max-width:85ch}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{cursor:help;border-bottom:1px dotted var(--ink3)}
+.seg{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--hover);color:var(--ink2);font-size:11px;font-weight:600;line-height:1.6;vertical-align:1px;white-space:nowrap}
 @media (max-width:640px){body{padding-inline:16px}.filters input{margin-left:0;width:100%}}
 </style></head><body>
+<button class="theme" id="theme" type="button"></button>
 <div class="wrap">
 <h1>Niche Finder leaderboard</h1>
 <p class="sub">Every scored niche with its verdict, score components, supply, pricing and path-to-goal grade. Click a row to open the niche passport.</p>
@@ -237,6 +296,11 @@ const pct=v=>v==null?'—':Math.round(v*100)+'%';
 const GRADES=['A','B','B-','C',''];
 const state={verdict:new Set(['green','yellow','red']),side:new Set(SIDES),tier:new Set(TIERS),grade:new Set(GRADES),q:'',k:'score',dir:'desc',open:null};
 const GR={A:'var(--green)',B:'var(--accent)','B-':'var(--yellow)',C:'var(--red)'};
+// hover help (TIPS in s7_html.py): the shortlist tier and the path-to-goal grade; {A} {B} {FIT} come from GC
+const GC=__GRADECFG__, TIP=__TIP__;
+const fill=s=>(s||'').replace(/\{A\}/g,pct(GC.a)).replace(/\{B\}/g,pct(GC.b)).replace(/\{FIT\}/g,GC.fit);
+const hint=(html,tip)=>tip?`<span class="hint" title="${esc(fill(tip))}">${html}</span>`:html;
+const seg=r=>`<span class="seg" title="${esc(r.side)}">${esc(r.cohort)}</span>`;   // the score cohort; the exact side on hover
 function chips(){
   const mk=(f,v,label,on=true)=>`<button class="chip" data-f="${f}" data-v="${esc(v)}" aria-pressed="${on}">${label}</button>`;
   const cnt=v=>DATA.filter(r=>r.verdict===v).length;
@@ -246,14 +310,15 @@ function chips(){
   if(DATA.some(r=>r.grade)){h+='<span style="width:8px"></span>'+['A','B','B-','C'].map(g=>mk('grade',g,'path '+g)).join('')+mk('grade','','no grade');}
   h+='<input id="q" type="search" placeholder="search by name / id" aria-label="Search">';
   document.getElementById('filters').innerHTML=h;
+  document.querySelectorAll('#filters .chip[data-f="tier"],#filters .chip[data-f="grade"]').forEach(b=>{b.title=fill(TIP[b.dataset.f][b.dataset.v]);});
 }
 function lists(){
-  const li=r=>`<li><a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a> <span>— score ${fmt(r.score)}, ${V[r.verdict]}${r.grade&&r.grade!=='—'?', path '+esc(r.grade):''}${r.note?'; '+esc(r.note):''}</span></li>`;
+  const li=r=>`<li><a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a>${seg(r)} <span>— score ${fmt(r.score)}, ${V[r.verdict]}${r.grade&&r.grade!=='—'?', '+hint('path '+esc(r.grade),TIP.grade[r.grade]):''}${r.note?'; '+esc(r.note):''}</span></li>`;
   // control niches (tier C) calibrate the formula; they stay in the table, not in the picks
   document.getElementById('topScore').innerHTML=DATA.filter(r=>r.verdict!=='red'&&r.tier!=='C').sort((a,b)=>b.score-a.score).slice(0,5).map(li).join('');
   const g=DATA.filter(r=>(r.grade==='A'||r.grade==='B')&&r.tier!=='C').sort((a,b)=>a.grade.localeCompare(b.grade)||b.score-a.score).slice(0,8);
   if(!g.length)document.getElementById('boxPtg').style.display='none';
-  document.getElementById('topPtg').innerHTML=g.map(r=>`<li><b style="color:${GR[r.grade]}">${esc(r.grade)}</b> <a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a> <span>— ${esc(r.poslow)}, ticket ${esc(r.ticket||'—')}, fit ${r.fit==null?'—':r.fit}/3; ${esc(r.ptgt)}</span></li>`).join('');
+  document.getElementById('topPtg').innerHTML=g.map(r=>`<li><b style="color:${GR[r.grade]}">${hint(esc(r.grade),TIP.grade[r.grade])}</b><a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a>${seg(r)} <span>— ${esc(r.poslow)}, ticket ${esc(r.ticket||'—')}, fit ${r.fit==null?'—':r.fit}/3; ${esc(r.ptgt)}</span></li>`).join('');
 }
 function render(){
   const tb=document.getElementById('tb');
@@ -265,8 +330,8 @@ function render(){
     const top1=r.manual||r.src==='na'?'—':pct(r.top1);
     const tags=[...(r.gates?r.gates.split(';'):[]),...(r.flags?r.flags.split(';'):[])].filter(Boolean).map(t=>`<span class="tag">${esc(t)}</span>`).join('')+(r.ev?r.ev.split(' ').filter(Boolean).map(t=>`<span class="tag ev" title="evidence, not in the score">${esc(t)}</span>`).join(''):'');
     return `<tr class="row" data-id="${esc(r.id)}" tabindex="0" aria-expanded="${state.open===r.id}">
-<td class="num">${fmt(r.score,1)}</td><td><span class="name">${esc(r.name)}</span><span class="id">${esc(r.id)} · ${esc(r.tier)} · ${esc(r.geo)}</span></td>
-<td><span class="v ${r.verdict}" title="${esc(r.note)}">${V[r.verdict]}</span></td><td title="${esc(r.ptgt)}">${r.grade&&r.grade!=='—'?`<b style="color:${GR[r.grade]||'var(--ink2)'}">${esc(r.grade)}</b>`:(r.grade==='—'?'excl.':'—')}</td><td class="num" title="${esc(r.poslow)}">${r.sharelow==null?'—':(r.sharelow>2?'>200%':pct(r.sharelow))}</td><td>${esc(r.ticket||'—')}</td><td class="num">${r.fit==null?'—':r.fit}</td><td>${esc(r.side)}</td><td class="num">${fmt(r.demand)}</td><td class="num">${fmt(r.demand2023)}</td><td class="num">${r.cpc==null?'—':'$'+fmt(r.cpc,r.cpc<10?1:0)}</td>
+<td class="num">${fmt(r.score,1)}</td><td><span class="name">${esc(r.name)}</span>${seg(r)}<span class="id">${esc(r.id)} · ${hint(esc(r.tier),TIP.tier[r.tier])} · ${esc(r.geo)}</span></td>
+<td><span class="v ${r.verdict}" title="${esc(r.note)}">${V[r.verdict]}</span></td><td title="${esc([fill(TIP.grade[r.grade]),r.ptgt].filter(Boolean).join('\n\n'))}"><span class="hint">${r.grade&&r.grade!=='—'?`<b style="color:${GR[r.grade]||'var(--ink2)'}">${esc(r.grade)}</b>`:(r.grade==='—'?'excl.':'—')}</span></td><td class="num" title="${esc(r.poslow)}">${r.sharelow==null?'—':(r.sharelow>2?'>200%':pct(r.sharelow))}</td><td>${esc(r.ticket||'—')}</td><td class="num">${r.fit==null?'—':r.fit}</td><td>${esc(r.side)}</td><td class="num">${fmt(r.demand)}</td><td class="num">${fmt(r.demand2023)}</td><td class="num">${r.cpc==null?'—':'$'+fmt(r.cpc,r.cpc<10?1:0)}</td>
 <td>${esc(r.kp||'—')}</td><td>${r.gt==='NA'?'—':esc(r.gt)}</td><td>${!r.yt||r.yt==='NA'?'—':esc(r.yt)}</td><td title="${esc(r.rvt)}">${esc(r.rv||'—')}</td><td title="${esc(r.qvt)}">${esc(r.qv||'—')}</td><td title="${esc(r.yvt)}">${esc(r.yv||'—')}</td><td title="${esc(r.tvt)}">${esc(r.tv||'—')}</td><td class="num" title="${esc(r.src)}">${sup}</td><td class="num" title="${esc(r.top1name||'')}">${top1}</td><td>${esc(r.price||'—')}</td><td class="num">${r.gp?(r.gp>=1e6?fmt(r.gp/1e6,1)+' M':fmt(r.gp/1e3,0)+' k'):'—'}</td><td>${tags}</td></tr>`+
 (state.open===r.id?`<tr class="detail"><td colspan="23"><div class="pass">${r.md||'<p>No passport found. Run s6_passports.</p>'}</div></td></tr>`:'');
   }).join('');
@@ -279,6 +344,10 @@ document.querySelector('thead').addEventListener('click',e=>{const th=e.target.c
 function toggle(id){state.open=state.open===id?null:id;render();if(state.open){const el=document.querySelector(`tr.row[data-id="${id}"]`);el&&el.scrollIntoView({block:'start',behavior:'smooth'});}}
 document.getElementById('tb').addEventListener('click',e=>{const tr=e.target.closest('tr.row');if(tr)toggle(tr.dataset.id);});
 document.getElementById('tb').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){const tr=e.target.closest('tr.row');if(tr){e.preventDefault();toggle(tr.dataset.id);}}});
+document.querySelector('th[data-k="grade"]').title=TIP.path;
+document.querySelector('.funnel div:last-child').title=fill(TIP.grade.A);
+const th=document.getElementById('theme');th.setAttribute('aria-label',th.title='Light / dark theme');
+th.addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('nf-theme',t)}catch(e){}});
 for(const id of ['topScore','topPtg'])document.getElementById(id).addEventListener('click',e=>{const a=e.target.closest('a[data-open]');if(!a)return;e.preventDefault();state.verdict=new Set(['green','yellow','red']);state.side=new Set(SIDES);state.tier=new Set(TIERS);state.grade=new Set(GRADES);state.q='';chips();toggle(a.dataset.open);});
 render();
 </script></body></html>
