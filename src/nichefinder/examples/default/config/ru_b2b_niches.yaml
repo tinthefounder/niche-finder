@@ -366,7 +366,8 @@
 
 # --- Control niches (added 2026-11-25, expectations fixed before they were measured) ---------------------------------------
 # `control: red` = a market a small team should not enter (a monopoly, an oligopoly of giants, or a crowd with free tiers);
-# `control: green` = should pass (demand, several vendors of comparable size, small teams selling self-serve).
+# `control: green` = a newcomer reaches the goal: since 2026-11-30 it needs two vendors registered within four years whose FNS
+#   statements reach nf.yaml `goal` (methodology 7.7); no niche of this file meets that yet, so the branch has no green control.
 # Controls are scored against the cohort but stay out of its percentiles and median (as in S6-RU). If a control gets the wrong
 # colour, suspect the formula, not the control (methodology, principle 5). Three of them mirror the global controls
 # ctrl-smb-crm, ctrl-task-manager and ctrl-website-builder, which are red in S3/S6 and S6-RU.
@@ -459,8 +460,11 @@
     fragmented market, which the fragmentation block rewards.
 
 - id: ctrl-ru-email-marketing
-  name: "[control green] Email newsletter services for small businesses (RU)"
-  control: green
+  name: "Email newsletter services for small businesses (RU)"
+  # A green control until 2026-11-30; it fails the rule of methodology 7.7. Of the vendors whose FNS statements reach the
+  # goal (49.4M RUB a year at the CBR rate of 2026-11-28), one was registered since 2022-11-30 (Orion Soft Production,
+  # 2023-09-21) and the rule needs two; Altcraft, Pismo and iSimpleLab (Sendsay) date from 2012-2016. An ordinary niche now.
+  control: null
   who: online shops, online schools, service businesses sending newsletters
   product: SaaS 500-10000 RUB/month by list size
   reestr: [рассылк, email-маркетинг]
@@ -476,8 +480,10 @@
     self-serve, and Mailchimp's exit in 2022 moved its customers to local vendors.
 
 - id: ctrl-ru-call-tracking
-  name: "[control green] Call tracking and end-to-end marketing analytics for SMBs (RU)"
-  control: green
+  name: "Call tracking and end-to-end marketing analytics for SMBs (RU)"
+  # A green control until 2026-11-30; it fails the rule of methodology 7.7: no vendor whose FNS statements reach the goal
+  # was registered since 2022-11-30 (Calltouch 2015, CallTracking.ru 2016). An ordinary niche now.
+  control: null
   who: SMBs buying ads whose leads call by phone - clinics, real estate, services, auto
   product: SaaS 1-15 thousand RUB/month plus numbers
   reestr: [коллтрекинг, сквозная аналитика, отслеживания звонков]

@@ -85,12 +85,14 @@ def unhappy_unmet(ws: Workspace, low_rating: int) -> dict[str, dict]:
                   "price_low_share": round(k["price_low"] / k["app"], 3)} for nid, k in c.items() if k["app"]}
 
 
-def reviews_verdicts(llm_rows: dict[str, dict], cfg: dict, segments: dict[str, str] | None = None) -> dict[str, dict]:
+def reviews_verdicts(llm_rows: dict[str, dict], cfg: dict, segments: dict[str, str] | None = None,
+                     controls: frozenset | set = frozenset()) -> dict[str, dict]:
     """niche_id -> {verdict, paywall, reason, unmet_pct, price_pct, quality_pct, segment, cohort, gap_cohort}. Labels: 🟢 gap,
     🟡 quality, 🟡 content, 🟡 mixed, ⚪ unmeasured, ⚪ quiet; `paywall` is PAYWALL or "", a mark beside any measured verdict.
     `llm_rows` are rows of ru_reviews_llm.csv plus `low_reviews`, `unmet_low_share` and `price_low_share` (unhappy_unmet());
     `cfg` is the `verdict` block of config/ru_reviews.yaml; `segments` maps niche_id to its cohort (percentiles are taken
-    within it; one cohort when omitted).
+    within it; one cohort when omitted). Control niches in `controls` get a verdict against
+    the cohort but stay out of its percentiles (methodology 7.7).
     The gap share is unmet_low_share: a missing feature or a switch counts only in a review rated cfg["low_rating"] or lower.
     It is ranked among the niches of the segment where it can be read (at least cfg["min_low_reviews"] such reviews);
     elsewhere the gap is unmeasured, and a niche that is not "quality" gets "unmeasured" instead of "content" or "mixed".
@@ -101,7 +103,7 @@ def reviews_verdicts(llm_rows: dict[str, dict], cfg: dict, segments: dict[str, s
     readable = {nid for nid, r in measured.items() if (f(r.get("low_reviews"), 0) or 0) >= cfg["min_low_reviews"]}
     out = {}
     for nid, r in llm_rows.items():
-        peers = [m for m in measured if seg[m] == seg[nid]]
+        peers = [m for m in measured if seg[m] == seg[nid] and m not in controls]
         if nid not in measured:
             out[nid] = {"verdict": "⚪ quiet", "paywall": "", "unmet_pct": "", "price_pct": "", "quality_pct": "", "segment": seg[nid], "cohort": len(peers),
                         "gap_cohort": sum(1 for m in peers if m in readable),
@@ -194,8 +196,9 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
     themes = json.loads(tp.read_text(encoding="utf-8")) if tp.is_file() else {}
     score = {r["niche_id"]: r for r in rd("score_final.csv")}
     per_n, per_a = docs_stats(ws, int(scfg["min_chars"]))
-    segments = {n["id"]: segment(n.get("side", "")) for n in niches.load_niches(ws)}
-    verdicts = reviews_verdicts(llm, vcfg, segments)
+    nl = niches.load_niches(ws)
+    segments = {n["id"]: segment(n.get("side", "")) for n in nl}
+    verdicts = reviews_verdicts(llm, vcfg, segments, {n["id"] for n in nl if n.get("control")})
     with open(ws.out("ru_reviews_verdict.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=VERDICT_COLS)
         w.writeheader()

@@ -97,3 +97,11 @@ ctrl-task-manager:
   slugs: [project-management-software, task-management-software]
 ctrl-website-builder:
   slugs: [website-builder-software]
+
+# Controls added on 2026-11-30 (methodology 7.7); categories checked in a browser that day.
+ctrl-ai-copywriting:
+  slugs: [ai-writing-assistant-software]
+  note: "broader: grammar and general writing assistants as well as copywriting tools"
+ctrl-ai-outbound-prospecting:
+  slugs: [social-selling-software, ai-sales-assistant-software]
+  note: "Capterra files LinkedIn automation under social selling (linkedin-automation-software redirects there)"

@@ -64,12 +64,13 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
     score = {r["niche_id"]: r for r in read_rows(ws.out("score_final.csv"))}
     ru_rev = {r["niche_id"]: r for r in read_rows(ws.out("ru_reviews_verdict.csv"))}
     ytv = {r["niche_id"]: r for r in read_rows(ws.out("yt_comments_voice.csv"))}
-    segments = {n["id"]: segment(n.get("side", "")) for n in niches.load_niches(ws)}
+    nl = niches.load_niches(ws)
+    segments = {n["id"]: segment(n.get("side", "")) for n in nl}
     complete = [nid for nid, r in llm_rows.items() if not (f(r.get("failed_batches"), 0) or 0)]
     themes = build_themes(ws, "ru", {nid: items.get(nid, []) for nid in complete}, names, int(getattr(args, "workers", 6) or 6),
                           source=SOURCE, item="message")
     ws.out("tg_themes.json").write_text(json.dumps(themes, ensure_ascii=False, indent=1), encoding="utf-8")
-    verdicts = voice_verdicts(llm_rows, vcfg, segments, WORDS)
+    verdicts = voice_verdicts(llm_rows, vcfg, segments, WORDS, controls={n["id"] for n in nl if n.get("control")})
     with open(ws.out("tg_voice.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=VOICE_COLS)
         w.writeheader()
