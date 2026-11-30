@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Requires Python ≥3.10. The only runtime dependency is pyyaml; `trendspy` is the optional `[trends]` extra and pytest is `[dev]`. Node 18+ is needed only for the Google Play stages.
 
 ```bash
-python -m venv .venv && source .venv/Scripts/activate   # Linux/macOS: .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv/Scripts/activate
 pip install -e ".[trends,dev]"
 
 python -m pytest -q                                       # all tests, offline, ~2 s
@@ -37,11 +37,14 @@ CI (`.github/workflows/ci.yml`) runs pytest on Linux/Windows/macOS × Python 3.1
 
 ## Local setup in this checkout
 
-- `.venv/` at the repo root: Python 3.12, package installed in editable mode with `[trends,dev]`.
-- `workspace/` at the repo root was created with `nf init workspace`. It is gitignored, including its `.env`. `google-play-scraper` is installed in `workspace/node_modules`. Run `nf` from inside `workspace/` or pass `-w workspace`.
-- `workspace/.env` holds the DataForSEO, LLM, Yandex (Wordstat), YouTube Data API, VK, Telegram and Yandex Direct keys, so `nf run all` runs every stage (the VK user token lives about a day; Direct forecasts are skipped until the API access request is approved; Telegram needs the session from `nf setup telegram`). DataForSEO is prepaid: `s3_dataforseo` prints the expected cost and the balance before it pulls. `workspace/nf.yaml` has `markets: [us, ww, ru]`, so the Russian module (`ru_*`, `s6_ru`, `s8_hh`, Wordstat) is on.
+The checkout lives on macOS (Apple Silicon, zsh).
+
+- `.venv/` at the repo root: Python 3.12 from Homebrew, package installed in editable mode with `[trends,dev,telegram]`. The system `/usr/bin/python3` is 3.9, below the 3.10 minimum: use `.venv/bin/python` and `.venv/bin/nf` or activate the venv, and recreate it with `python3.12 -m venv .venv`.
+- Node 24 comes from nvm (`~/.nvm`). `workspace/` at the repo root was created with `nf init workspace`. It is gitignored, including its `.env`. `google-play-scraper` is installed in `workspace/node_modules`. Run `nf` from inside `workspace/` or pass `-w workspace`.
+- `workspace/.env` holds the DataForSEO, LLM, Yandex (Wordstat), YouTube Data API, VK, Telegram and Yandex Direct keys, so `nf run all` runs every stage (the VK user token lives about a day and works only from the IP it was issued to, so a token from another machine fails with VK error 5; Direct forecasts are skipped until the API access request is approved; Telegram needs the session from `nf setup telegram`). DataForSEO is prepaid: `s3_dataforseo` prints the expected cost and the balance before it pulls. `workspace/nf.yaml` has `markets: [us, ww, ru]`, so the Russian module (`ru_*`, `s6_ru`, `s8_hh`, Wordstat) is on.
+- `workspace/.env` and `workspace/.tg/nf.session` are mode 600; keep them so. The session must not be used from two machines at once, or Telegram may revoke it.
 - Wordstat allows about 100 requests per hour, so an uncached `s2_wordstat` or `s4_wordstat_dynamics` run takes hours. Run them in the background; a restart resumes from the cache.
-- The Windows console is cp1252: a script that prints Cyrillic needs `PYTHONIOENCODING=utf-8`, or `sys.stdout.reconfigure(encoding="utf-8")` under `python -I`, which ignores that variable.
+- The userland is BSD: `sed -i ''` instead of `sed -i`, and no `timeout` command.
 
 ## Architecture
 
