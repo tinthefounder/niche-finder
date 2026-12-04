@@ -1004,6 +1004,7 @@ async function loadResults() {
 function renderResults() {
   const box = $("#tab-res"), d = S.res.data;
   if (!d) { box.replaceChildren(h("div", {class: "empty"}, "Загрузка…")); return; }
+  if (S.res.tier === "C") S.res.tier = "";   // a tier filter saved before controls left the list would show nothing
   const profs = [""].concat(S.st.profiles.map(p => p.name));
   const sel = h("select", {onchange: e => { S.res.profile = e.target.value; loadResults(); }},
     ...profs.map(p => h("option", {value: p, selected: p === (S.res.profile || "")}, p ? "профиль " + p : "полный прогон")));
@@ -1041,9 +1042,9 @@ function renderResults() {
     h("div", {class: "card", id: "restable"}));
   renderResultsTable();
 }
-function boardRows() {
+function boardRows() {   // control niches (tier C) only calibrate the score: the console lists the niches to choose from
   const d = S.res.data;
-  return S.res.board === "ru" ? d.rows_ru : d.rows;
+  return (S.res.board === "ru" ? d.rows_ru : d.rows).filter(r => r.tier !== "C");
 }
 function foldBlock(key, title, note, body) {   // a collapsible card above the results table; open or closed is remembered
   return h("details", {class: "card tops", open: !!S.res.open[key], ontoggle: e => { S.res.open[key] = e.target.open; save(); }},
