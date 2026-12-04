@@ -1,0 +1,34 @@
+# S11 screen of the green niches (stages s11_*, after the last stage of `nf run all`): the four kill-filters of the
+# manual check of 2026-12-04, run on every niche with a green S6 verdict. The screen has its own verdict and never
+# changes the S6 one; passports and the leaderboard show it next to it (methodology section 12).
+# The thresholds below were set before any screen verdict was read and fixed by the owner on 2026-12-04; change them
+# only with a written reason, before the run that uses them (methodology principle 4).
+status: fixed
+include_controls: true          # screen the green control niches too: a green control that fails the screen is calibration
+
+verdict:
+  pass_max_borderline: 1        # pass = no filter fails and at most this many are borderline or unmeasured
+
+trend:                          # F4 last quarter (s11_screen_trend)
+  kp_gap: 0.20                  # Keyword Planner momentum more than this below the segment median = trailing (one KP bucket)
+  gt_drop: 0.20                 # Google Trends: the anchor losing more than this against the reference = falling
+  reference_query: "weather"    # a large, steady query in the same Trends request as the anchor (shared scale)
+  pause_seconds: 12             # pause after each live Trends request
+  request_delay: 2.0            # trendspy's own delay between its calls; after a 429 that survives a retry the run
+                                # stops live Trends calls and the rest read the cache (run the stage again later)
+
+goal:                           # F2 goal at the real price (s11_screen_goal); multipliers come from config/ceiling.yaml
+  min_ratings_price: 1000       # apps with at least this many App Store ratings set the price tiers
+  newcomer_months: 24           # newcomers = relevant App Store US apps released within this many months
+  pass_min_newcomers: 3         # pass: at least this many newcomers grew at the pace the goal needs at the median price;
+                                # 1-2: borderline; none: fail. B2B: the path-to-goal grade (A pass, B borderline, B-/C fail)
+
+web:                            # F1 free floor and F3 access (s11_screen_web): Google results read by the LLM
+  max_queries: 6                # Google searches per niche (DataForSEO SERP, about $0.002 each, cached per run month)
+  pages_per_query: 2            # result pages fetched and read per search
+  page_chars: 4000              # characters of each page passed to the LLM (prices, plans, APIs and terms first)
+  skip_domains: [reddit.com, youtube.com, facebook.com, instagram.com, tiktok.com, x.com, twitter.com, linkedin.com,
+                 quora.com, pinterest.com]   # snippets only: these block readers or carry no page text
+
+# App Store Review Guideline 4.3(b) names these saturated categories (text of June 2026); the LLM is told to check them
+app_store_saturated: [fart, burp, flashlight, fortune telling, dating, drinking games, Kama Sutra]

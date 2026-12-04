@@ -64,12 +64,14 @@ YT_WORDS = {"items": "comments", "unit": "video", "units": "videos", "source": "
             "min_items": "min_niche_comments", "min_units": "min_videos", "warn": "top_video_warn", "where": "under"}
 
 
-def voice_verdicts(rows: dict[str, dict], cfg: dict, segments: dict[str, str] | None = None, words: dict | None = None) -> dict[str, dict]:
+def voice_verdicts(rows: dict[str, dict], cfg: dict, segments: dict[str, str] | None = None, words: dict | None = None,
+                   controls: frozenset | set = frozenset()) -> dict[str, dict]:
     """niche_id -> {verdict, reason, unmet_pct, pain_pct, seek_pct, question_pct, segment, cohort}. Labels: 🟢 gap,
     🟡 pain, 🟡 seeking, 🟡 how-to, 🟡 content, 🟡 mixed, ⚪ quiet, ⚪ incomplete (some LLM batches gave no answer: the
     shares would be over a part of the sample, so the niche stays out of the verdict and the cohort). `rows` are rows of
     yt_comments_llm.csv; `cfg` is the `verdict` block of config/yt_comments.yaml; `segments` maps niche_id to its
-    cohort (one cohort when omitted); `words` names the source's items, units and settings (YT_WORDS by default)."""
+    cohort (one cohort when omitted); `words` names the source's items, units and settings (YT_WORDS by default). Control niches in `controls` get a verdict against
+    the cohort but stay out of its percentiles (methodology 7.7)."""
     w = {**YT_WORDS, **(words or {})}
     n_units, top_share = f"niche_{w['units']}", f"top_{w['unit']}_share"
     seg = {nid: (segments or {}).get(nid, "all") for nid in rows}
@@ -78,7 +80,7 @@ def voice_verdicts(rows: dict[str, dict], cfg: dict, segments: dict[str, str] | 
                 and (f(r.get("about_niche"), 0) or 0) >= cfg[w["min_items"]] and (f(r.get(n_units), 0) or 0) >= cfg[w["min_units"]]}
     out = {}
     for nid, r in rows.items():
-        peers = [m for m in measured if seg[m] == seg[nid]]
+        peers = [m for m in measured if seg[m] == seg[nid] and m not in controls]
         base = {"segment": seg[nid], "cohort": len(peers)}
         if nid not in complete:
             out[nid] = {**base, "verdict": "⚪ incomplete", "unmet_pct": "", "pain_pct": "", "seek_pct": "", "question_pct": "",
@@ -206,11 +208,12 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         videos[r["niche_id"]].append(r)
     score = {r["niche_id"]: r for r in read_rows(ws.out("score_final.csv"))}
     ru_rev = {r["niche_id"]: r for r in read_rows(ws.out("ru_reviews_verdict.csv"))} if lang == "ru" else {}
-    segments = {n["id"]: segment(n.get("side", "")) for n in niches.load_niches(ws)}
+    nl = niches.load_niches(ws)
+    segments = {n["id"]: segment(n.get("side", "")) for n in nl}
     complete = [nid for nid, r in llm_rows.items() if not (f(r.get("failed_batches"), 0) or 0)]
     themes = build_themes(ws, lang, {nid: items.get(nid, []) for nid in complete}, names, int(getattr(args, "workers", 6) or 6))
     (ws.out(out_name("yt_comments_themes.json", lang))).write_text(json.dumps(themes, ensure_ascii=False, indent=1), encoding="utf-8")
-    verdicts = voice_verdicts(llm_rows, vcfg, segments)
+    verdicts = voice_verdicts(llm_rows, vcfg, segments, controls={n["id"] for n in nl if n.get("control")})
     fetch_by = {r["niche_id"]: r for r in fetch_rows}
     with open(ws.out(out_name("yt_comments_voice.csv", lang)), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=VOICE_COLS)

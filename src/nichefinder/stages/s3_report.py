@@ -35,7 +35,7 @@ SHORTLIST_HEADER = """\
 #   That gate is sensitive to the 3-5 brands listed per niche, so concentration is re-checked against an independent
 #   signal (rating share in the app stores, reviews on directories). A "leader + long tail" market moves to tier_a.
 # tier_c: control niches whose expected verdict S3 has not yet confirmed. They go through the deep stages for calibration
-#   and sit in the same scoring cohort; if one ends with a verdict other than the expected one, suspect the scoring.
+#   and are scored against the cohort without being part of it; if one ends with a verdict other than the expected one, suspect the scoring.
 # ru: niches with geo both/ru that the US-pool gates left out but the Russian leaderboard (s6_ru) ranks high; only the
 #   Russian deep stages measure them (App Store RU, Google Play RU, Russian reviews, Telegram, YouTube comments, VK,
 #   Yandex Direct). The US stages and s5_merge ignore this key.

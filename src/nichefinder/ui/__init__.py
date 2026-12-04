@@ -145,6 +145,7 @@ class Runner:
             cmd = [sys.executable, "-m", "nichefinder", "-w", str(self.ws.root)]
             cmd += ["-p", prof.profile] if prof.profile else []
             cmd += ["run", *targets] + (["-k"] if keep_going else []) + (["--", *extra] if extra else [])
+            keys.load_dotenv(self.ws.root / ".env")   # the child inherits our environment: hand it the current .env
             env = dict(os.environ, NF_EVENTS="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
             env.pop("NF_PROFILE", None)
             env.pop("NF_WORKSPACE", None)
@@ -292,6 +293,7 @@ class App:
                 info = {"summary": f"недоступна: {e}", "summary_en": "", "keys": [], "needs": [], "args": False}
             stages.append({"name": s.name, "group": s.group, "market": s.market, "in_all": s.in_all, **info})
         all_niches = niches.load_niches(self.ws, scoped=False)
+        keys.load_dotenv(self.ws.root / ".env")   # the key chips follow edits to .env
         with self.runner.cond:
             run = dict(self.runner.meta) if self.runner.meta else None
         return {
@@ -334,8 +336,8 @@ class App:
             warnings.append("Рынки не те, что в nf.yaml: перед подсчётом балла прогоните S3 в этом профиле заново, "
                             "потому что S6 читает спрос, который S3 измерил для выбранных рынков.")
         if "us" not in ws.markets:
-            warnings.append("Балл S6 считается по спросу США: без рынка us все ниши получат одинаковые баллы за спрос. "
-                            "Смотрите российский лидерборд (S6 RU во вкладке «Результаты»).")
+            warnings.append("Основной балл (s6_score) считается по спросу США: без рынка us все ниши получат одинаковые баллы "
+                            "за спрос. Смотрите лидерборд «Рынок РФ» во вкладке «Результаты».")
         if name and not (self.ws.root / "profiles" / name).is_dir():
             warnings.append("Новый профиль: его результаты начнутся с копии data/out/ полного прогона по этим нишам.")
         ready = {}
@@ -360,13 +362,15 @@ class App:
         ws = self._profile_ws(profile)
         names = self._niche_names()
         path = ws.profile_root / "data" / "out" / "score_final.csv"
-        rows = []
+        rows, error = [], ""
+        from nichefinder.stages import s7_html   # the leaderboard's own rows and hover help, so the two never disagree
         if path.is_file():
-            with open(path, encoding="utf-8-sig") as f:
-                for r in csv.DictReader(f):
-                    rows.append({k: r.get(k, "") for k in ("niche_id", "side", "tier", "geo", "score", "verdict",
-                                                           "gates_failed", "flags", "verdict_note")}
-                                | {"name": names.get(r.get("niche_id", ""), r.get("niche_id", ""))})
+            try:
+                for r in s7_html.board_rows(ws, with_md=False):
+                    r["niche_id"], r["side"], r["verdict_note"], r["gates_failed"] = r.pop("id"), r.pop("sidecode"), r.pop("note"), r.pop("gates")
+                    rows.append(r)
+            except Exception as e:  # noqa: BLE001 - a missing or out-of-step input must not take the page down
+                error = f"таблица не собралась: {type(e).__name__}: {e}"
         rows.sort(key=lambda r: -float(r["score"] or 0))
         rows_ru = []
         path_ru = ws.profile_root / "data" / "out" / "score_ru.csv"
@@ -374,7 +378,7 @@ class App:
             with open(path_ru, encoding="utf-8-sig") as f:
                 for r in csv.DictReader(f):
                     rows_ru.append({"niche_id": r.get("niche_id", ""), "name": names.get(r.get("niche_id", ""), r.get("niche_id", "")),
-                                    "side": r.get("side", ""), "tier": "", "geo": r.get("geo", ""),
+                                    "side": r.get("side", ""), "tier": "C" if r.get("control") else "", "geo": r.get("geo", ""),
                                     "score": r.get("score_ru", ""), "verdict": r.get("verdict", ""),
                                     "gates_failed": r.get("gates", ""), "flags": r.get("conc_src", ""),
                                     "verdict_note": r.get("note", ""), "demand": r.get("demand_ru", "")})
@@ -389,12 +393,18 @@ class App:
         passports = len(list((reports_dir / "passports").glob("*.md"))) if (reports_dir / "passports").is_dir() else 0
         pending = False
         if lang == "ru" and keys.have("LLM_API_KEY"):
-            texts = [r[k] for r in rows + rows_ru for k in ("name", "verdict_note") if r[k]]
+            # the texts the Russian leaderboard translates (translate.BOARD_FIELDS), so its cache serves both
+            fields = ("name", "verdict_note") + tuple(f for f in translate.BOARD_FIELDS if f not in ("name", "note", "who"))
+            texts = [r[k] for r in rows + rows_ru for k in fields if isinstance(r.get(k), str) and r[k]]
             pending = self.jobs.ensure("names:" + translate.text_key(*texts), texts)["status"] == "running"
             for r in rows + rows_ru:
                 r["name_en"] = r["name"]
-                r["name"], r["verdict_note"] = self.tr.get(r["name"]), self.tr.get(r["verdict_note"])
-        return {"profile": ws.profile or "", "markets": ws.markets, "rows": rows, "rows_ru": rows_ru,
+                for k in fields:
+                    if isinstance(r.get(k), str) and r[k]:
+                        r[k] = self.tr.get(r[k])
+        return {"profile": ws.profile or "", "markets": ws.markets, "rows": rows, "rows_ru": rows_ru, "error": error,
+                "tips": ru.TIPS if lang == "ru" else s7_html.TIPS, "grade_cfg": s7_html.grade_cfg(ws),
+                "green_min": ws.setting("verdict.green_min_score", 70),
                 "scored": path.stat().st_mtime if path.is_file() else None,
                 "scored_ru": path_ru.stat().st_mtime if path_ru.is_file() else None,
                 "reports": reports, "passports": passports, "pending": pending}
@@ -427,6 +437,8 @@ class App:
         if parts is None or not keys.have("LLM_API_KEY"):
             return page
         head, rows, tail = parts
+        from nichefinder.stages import s7_html
+        tail = tail.replace(s7_html.tips_json(s7_html.TIPS), s7_html.tips_json(ru.TIPS))
         self._niche_names()
         pdir = f.parent / "passports"
         passports = {}

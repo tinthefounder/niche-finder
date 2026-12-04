@@ -255,6 +255,15 @@ def test_verdict_rule_is_relative_with_floors_quiet_and_caution():
     assert v["b"]["verdict"] == "🟢 gap" and v["b"]["cohort"] == 2
 
 
+def test_controls_get_a_verdict_but_stay_out_of_the_cohort():
+    cfg = {**fetch.DEFAULTS["verdict"], "min_cohort": 4}
+    rows = {k: llm_row(k, unmet=u) for k, u in (("a", 0.25), ("b", 0.12), ("c", 0.08), ("d", 0.06), ("e", 0.04))}
+    base = report.voice_verdicts(rows, cfg)
+    v = report.voice_verdicts({**rows, "ctl": llm_row("ctl", unmet=0.9)}, cfg, controls={"ctl"})
+    assert all(v[k]["unmet_pct"] == base[k]["unmet_pct"] and v[k]["verdict"] == base[k]["verdict"] and v[k]["cohort"] == 5 for k in rows)
+    assert v["ctl"]["verdict"] == "🟢 gap" and v["ctl"]["cohort"] == 5
+
+
 def test_report_writes_verdicts_themes_and_a_draft_banner(tmp_path, monkeypatch):
     ws = make_ws(tmp_path)
     monkeypatch.setenv("YOUTUBE_API_KEY", "k")

@@ -388,7 +388,7 @@ def join(rows: list[list], units: list[str], get: Callable[[str], str]) -> str:
 # ---- the HTML leaderboard -------------------------------------------------------------------------------------
 
 BOARD_FIELDS = ("name", "who", "note", "ptgt", "poslow", "rvt", "qvt", "yvt", "tvt", "kp", "gt", "yt", "rv", "qv", "yv",
-                "tv")
+                "tv", "sv", "svt")
 SIDES_CONST = re.compile(r"const SIDES=(\[[^\]]*\])")
 TEXT_NODE = re.compile(r">([^<>]*[A-Za-z]{2,}[^<>]*)<")
 RAW = re.compile(r"<(style|script)\b.*?(?:</\1>|$)", re.S | re.I)

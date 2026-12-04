@@ -12,6 +12,9 @@ Volume rules (config/reddit_terms.yaml: subs, terms, brands, and the `_settings`
 - big subreddit: posts for the last `recent_months` (at most 100 pages = 10k recent posts), only those matching the niche
   terms are kept; comments are not fetched (thousands per day).
 All windows end at the run date (`as_of` in nf.yaml, today by default).
+A page that fails after all retries ends its listing, so the niche keeps only the posts newer than that page. The stage
+then writes everything and exits with an error naming those niches, so a run without -k stops before the next stages
+read a partial export; a re-run on the same run date takes the fetched pages from the cache.
 
 Output: data/cache/arctic/<niche>_posts.jsonl and _comments.jsonl (`terms` = matched phrases, `native` = from a native
 subreddit), data/out/reddit_subs_stats_<shard>.csv, reddit_fetch_log_<shard>.csv. Raw API pages are cached in
@@ -148,9 +151,10 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
     ids = [n for n in cfg if not args.niches or n in args.niches.split(",")]
     k, n = map(int, args.shard.split("/"))
     ids = [x for i, x in enumerate(ids) if i % n == k]
-    log, substats = [], {}
+    log, substats, failed = [], {}, []
     for nid in ids:
         c = cfg[nid]
+        fails_before = stats["fail"]
         terms_rx = {t: re.compile(r"(?<![a-z0-9])" + re.escape(t.lower()) + r"(?![a-z0-9])") for t in c["terms"]}
         posts, comments = {}, {}
         t0 = time.time()
@@ -177,6 +181,8 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
                 for r in sorted(comments.values(), key=lambda x: x["created_utc"]):
                     fh.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(f"-> {nid}: posts {len(posts)}, comments {len(comments)}", flush=True)
+        if stats["fail"] > fails_before:
+            failed.append(nid)
     tag = args.shard.replace("/", "of")
     with open(ws.out(f"reddit_fetch_log_{tag}.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["kind", "sub", "after", "before", "n", "status"]); w.writeheader(); w.writerows(log)
@@ -185,3 +191,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         w = csv.DictWriter(fh, fieldnames=cols); w.writeheader()
         w.writerows([{k: v.get(k, "") for k in cols} for v in substats.values()])
     print("done", stats)
+    if failed:
+        raise SystemExit(f"{len(failed)} niche(s) lost pages after all retries: {', '.join(failed)}. Re-run them before the next stages; "
+                         f"pages already fetched come from the cache while the run date stays {now_d} (on a later day set as_of: {now_d} "
+                         f"in nf.yaml): nf run s10_reddit_fetch -- --niches {','.join(failed)}")

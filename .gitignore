@@ -16,6 +16,9 @@ dist/
 # Editor settings (personal)
 .vscode/
 
+# macOS Finder metadata
+.DS_Store
+
 # Node (Google Play helpers)
 node_modules/
 

@@ -167,3 +167,9 @@ star-maps-astronomy-apps: [star map, star chart, star walk, sky map, night sky, 
 family-chore-reward-apps: [chore, chores, allowance, reward chart, cleaning schedule, household tasks, домашние дела, домашние обязанности, семейный планировщик]
 bedtime-stories-kids-audio: [bedtime, kids stories, audio stories for kids, story time, storytime, fairy tales, sleep stories, сказк, аудиосказ, истории для детей]
 travel-esim-apps: [esim, e-sim, travel sim, travel data, roaming, интернет за границей, роуминг]
+
+# Controls added on 2026-11-30 (methodology 7.7)
+ctrl-ai-model-hub: [all in one ai, all-in-one ai, all ai models, multi-model ai, ai creative platform, ai creative studio]
+ctrl-dating-apps: [dating app, dating site, online dating, matchmaking app]
+ctrl-ai-copywriting: [ai copywriting, ai copywriter, copywriting tool, ai writing assistant, marketing copy generator]
+ctrl-ai-outbound-prospecting: [linkedin automation, linkedin outreach, ai sdr, sales prospecting, outbound automation, prospecting tool]

@@ -8,6 +8,10 @@ Keyword Planner history is contaminated after `base_year` (a one-year hump of "X
 of "X app" queries), so a trend verdict (UP/DOWN) needs two periods to agree and `demand_2023` keeps the clean
 base-year level. Column and flag names (`*_2023`, `step_2025`, `hump_2024`) are fixed identifiers; the actual years
 come from `base_year` and the run date.
+
+Close variants that Keyword Planner reports as one shared series are counted once (flag Q:dup, column `*_dup`), and a
+12-month rise whose last quarter trails the segment median by more than `reversal_gap` is flagged Q:reversed and never
+reads UP (column `*_momentum_rel`); both rules date from 2026-12-04 (methodology section 6).
 """
 from __future__ import annotations
 
@@ -125,13 +129,35 @@ def trend_verdict(cfg: dict, m: dict) -> str:
     return "FLAT"
 
 
+def dedupe_variants(items: list, data: dict) -> tuple[list, list[str]]:
+    """Keyword Planner returns one shared series for a group of close variants ("budgeting app" / "budget app",
+    "golf gps app" / "golf rangefinder app"): the same volume, CPC, competition and monthly history. Summing both counts
+    the same searches twice (9 niches on 2026-12-04). Keep the first query of each identical series, in the order
+    category, problem, brand, and return the dropped ones as "kept = dropped" pairs. Wording is not compared on purpose:
+    the planner also merges differently worded queries."""
+    order = {"category": 0, "problem": 1, "brand": 2}
+    kept, dups, seen = [], [], {}
+    for it in sorted(items, key=lambda x: order.get(x["i"], 3)):
+        d = data.get(it["q"].lower())
+        if d and d.get("vol"):
+            sig = (d["vol"], d.get("cpc"), d.get("comp"), tuple(sorted((d.get("monthly") or {}).items())))
+            if sig in seen:
+                dups.append(f"{seen[sig]} = {it['q']}")
+                continue
+            seen[sig] = it["q"]
+        kept.append(it)
+    return kept, dups
+
+
 def niche_geo_metrics(cfg: dict, today, items: list, data: dict) -> dict:
-    """items: a niche's queries for one language; data: {keyword: {...}}."""
+    """items: a niche's queries for one language; data: {keyword: {...}}. Close variants with one shared Keyword Planner
+    series are counted once (dedupe_variants, flag Q:dup)."""
+    items, dups = dedupe_variants(items, data)
     cat = [(it, data.get(it["q"].lower())) for it in items if it["i"] == "category"]
     prob = [(it, data.get(it["q"].lower())) for it in items if it["i"] == "problem"]
     brand = [(it, data.get(it["q"].lower())) for it in items if it["i"] == "brand"]
     vol = lambda d: (d or {}).get("vol") or 0  # noqa: E731
-    m = {}
+    m = {"dup": "; ".join(dups)}
     m["demand_cat"] = sum(vol(d) for _, d in cat)
     m["demand_problem"] = sum(vol(d) for _, d in prob)
     m["n_cat_nonzero"] = sum(1 for _, d in cat if vol(d) > 0)
@@ -164,6 +190,32 @@ def niche_geo_metrics(cfg: dict, today, items: list, data: dict) -> dict:
     m.update(series_metrics(cfg, today, monthly))
     m["trend"] = trend_verdict(cfg, m) if monthly else "NA"
     return m
+
+
+def reversal(cfg: dict, members: list[dict], pref: str) -> None:
+    """Last quarter against the segment (rule of 2026-12-04, methodology section 6).
+
+    `momentum` (last 3 months vs the same 3 a year earlier) of every niche is compared with the median momentum of its
+    segment (B2C + prosumer / B2B, control niches left out) in the same run: `momentum_rel`. Keyword Planner moves whole
+    catalogs at once (Aug-Oct 2026: 140 of 167 niches negative, median -37%), so only the distance from the segment says
+    something about one niche. A niche whose 12 months grow (yoy > 0) while its last quarter trails the segment median by
+    more than `reversal_gap` (default 0.20, about one Keyword Planner volume bucket) is a spike that has already turned:
+    flag Q:reversed, and an UP verdict becomes FLAT. Nothing else changes: the flag is not a gate."""
+    gap = float(cfg.get("reversal_gap", 0.20))
+    seg = lambda r: "b2c" if r.get("side") in nf_niches.B2C_SIDES else "b2b"  # noqa: E731
+    med = {}
+    for s in ("b2c", "b2b"):
+        vals = [r[f"{pref}_momentum"] for r in members if seg(r) == s and r.get("tier") != "C"
+                and r.get(f"{pref}_momentum") is not None]
+        med[s] = statistics.median(vals) if vals else None
+    for r in members:
+        mom, base = r.get(f"{pref}_momentum"), med[seg(r)]
+        rel = None if mom is None or base is None else mom - base
+        r[f"{pref}_momentum_rel"] = rel
+        yoy = r.get(f"{pref}_yoy")
+        r[f"{pref}_reversed"] = int(rel is not None and yoy is not None and yoy > 0 and rel < -gap)
+        if r[f"{pref}_reversed"] and r.get(f"{pref}_trend") == "UP":
+            r[f"{pref}_trend"] = "FLAT"
 
 
 def cpc_band_score(cfg: dict, cpc, lang: str) -> float:
@@ -220,6 +272,7 @@ def run(ws: Workspace, args: argparse.Namespace | None = None) -> list:
     # ── scoring per pool ────────────────────────────────────────────────
     def cohort(pref, lang):
         members = [r for r in rows if f"{pref}_demand_cat" in r]
+        reversal(cfg, members, pref)
         logd = {r["id"]: math.log10(r[f"{pref}_demand_cat"] + 1) for r in members}
         yoy = {r["id"]: r.get(f"{pref}_yoy") for r in members}
         mom = {r["id"]: r.get(f"{pref}_momentum") for r in members}
@@ -255,6 +308,10 @@ def run(ws: Workspace, args: argparse.Namespace | None = None) -> list:
                 gates.append("Q:step2025")
             if r.get(f"{pref}_hump_2024"):
                 gates.append("Q:hump2024")
+            if r.get(f"{pref}_dup"):
+                gates.append("Q:dup")
+            if r.get(f"{pref}_reversed"):
+                gates.append("Q:reversed")
             if r.get(f"{pref}_n_brands", 0) >= 2:
                 if (top1 or 0) > cfg["gate_top1_brand_share"]:
                     gates.append("G2:top1")

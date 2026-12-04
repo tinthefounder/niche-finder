@@ -35,8 +35,8 @@ GROUPS: dict[str, dict] = {
     },
     "trustmrr": {
         "keys": ("TRUSTMRR_API_KEY",),
-        "what": "Optional: the full TrustMRR list of startups with payment-verified revenue (s0_trustmrr --mode api); without it "
-                "the stage reads a public snapshot of ~1,000 top earners. Free with an account.",
+        "what": "Optional: the TrustMRR API for startups with payment-verified revenue (s0_trustmrr --mode api, top 1,000 by "
+                "default); without it the stage reads a public snapshot of ~1,000 top earners. Free with an account.",
         "where": "https://trustmrr.com (account settings, API key)",
     },
     "yandex_direct": {
@@ -78,18 +78,29 @@ class MissingKey(Exception):
                          f"Add it to the workspace .env or the environment.{hint}")
 
 
+_FROM_FILE: dict[str, str] = {}   # what load_dotenv put into os.environ, so a later call can update or drop it
+
+
 def load_dotenv(path: Path) -> None:
-    """Load KEY=VALUE lines into os.environ without overriding variables that are already set."""
-    if not path.is_file():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
+    """Load KEY=VALUE lines into os.environ without overriding variables set outside .env.
+
+    A later call picks up an edited file: values an earlier call loaded are updated or, when gone from the file,
+    removed. nf ui lives for days and its runs inherit its environment, so a rotated key must not need a restart."""
+    new: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
         k, v = k.strip(), v.strip().strip('"').strip("'")
-        if k and v and not os.environ.get(k):
-            os.environ[k] = v
+        if k and v:
+            new[k] = v
+    for k, v in new.items():
+        if not os.environ.get(k) or os.environ[k] == _FROM_FILE.get(k):
+            os.environ[k] = _FROM_FILE[k] = v
+    for k in [k for k in _FROM_FILE if k not in new]:
+        if os.environ.get(k) == _FROM_FILE.pop(k, None):
+            os.environ.pop(k, None)
 
 
 def get(name: str, default: str | None = None) -> str | None:

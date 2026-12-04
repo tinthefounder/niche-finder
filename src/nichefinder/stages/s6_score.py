@@ -9,7 +9,8 @@ Score = demand 30 + growth 20 + fragmentation 25 + deals 15 + switching 10, time
 - deals: 15 * percentile of tinyseed*2 + ph_12m + yc + topgrossing_us (the marketplace term was dropped on 2026-11-20:
   Flippa blocks automated clients and Empire Flippers has too few software listings; methodology section 7.2);
 - switching: 4 * self_serve + 3 * monthly + 1 * 0.5 (import, unmeasured) + 2 * (2 - lock_in) / 2.
-Percentiles are taken within a segment (B2C + prosumer / B2B), not across the whole cohort. Trend: +5% / -5% for UP / DOWN
+Percentiles are taken within a segment (B2C + prosumer / B2B), not across the whole cohort, and without the control niches
+(tier C), which are scored against the cohort but stay out of it (methodology section 2, rule 5). Trend: +5% / -5% for UP / DOWN
 by Keyword Planner and again by Google Trends.
 Search volume is taken from the clean base year (demand_2023 column) when Keyword Planner growth is >= 3x versus that year
 (or a Q:step2025 / Q:hump2024 flag is set) and Google Trends does not confirm it (FLAT / DOWN); flag D:2023-base.
@@ -107,8 +108,9 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         r["_deals"] = 2 * f(r["tinyseed"], 0) + f(r["ph_12m"], 0) + f(r["yc"], 0) + f(r["topgross_us"], 0)
     # Percentiles within the segment (B2C+prosumer / B2B): volumes, player counts and deals are not comparable across segments
     # by construction (B2C queries run ~10x larger, App Store top-grossing exists only for B2C).
+    # Control niches (tier C) are scored against the cohort but never shift it (2026-11-30, as in S6-RU and the RU B2B branch).
     keys = ("_dem", "_yoy", "_mom", "_cagr", "_comp", "_players", "_deals")
-    cohorts = {g: {k: [r[k] for r in rows if r["_grp"] == g] for k in keys} for g in ("b2c", "b2b")}
+    cohorts = {g: {k: [r[k] for r in rows if r["_grp"] == g and r["tier"] != "C"] for k in keys} for g in ("b2c", "b2b")}
     out = []
     for r in rows:
         m = manual.get(r["niche_id"]) or {}

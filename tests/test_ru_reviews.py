@@ -262,6 +262,15 @@ def test_gap_counts_only_unhappy_reviews_and_few_of_them_is_unmeasured():
     assert v["few_low"]["unmet_pct"] == "" and v["unhappy"]["gap_cohort"] == 2
 
 
+def test_controls_get_a_verdict_but_stay_out_of_the_cohort():
+    cfg = fetch.DEFAULTS["verdict"]
+    rows = {f"r{i}": llm_row(f"r{i}", unmet_low=0.16 + 0.01 * i) for i in range(6)}
+    base = report.reviews_verdicts(rows, cfg)
+    v = report.reviews_verdicts({**rows, "ctrl": llm_row("ctrl", unmet_low=0.9)}, cfg, controls={"ctrl"})
+    assert all(v[k]["unmet_pct"] == base[k]["unmet_pct"] and v[k]["cohort"] == 6 for k in rows)   # the control moved no rank
+    assert v["ctrl"]["verdict"] == "🟢 gap" and v["ctrl"]["unmet_pct"] == 1.0 and v["ctrl"]["cohort"] == 6
+
+
 def test_gap_percentiles_only_among_niches_where_the_gap_can_be_read():
     cfg = fetch.DEFAULTS["verdict"]
     rows = {f"r{i}": llm_row(f"r{i}", unmet_low=0.16 + 0.01 * i) for i in range(6)}      # readable: 0.16 .. 0.21

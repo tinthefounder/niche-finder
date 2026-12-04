@@ -32,10 +32,11 @@ class AccountError(RuntimeError):
 
 
 def is_account_error(code) -> bool:
-    """401xx (authorisation, verification) and 402xx (payment, pause) refuse the account itself; 40102 is the one 401xx
-    code about a task ('No Search Results')."""
+    """401xx (authorisation, verification) and 402xx (payment, pause) refuse the account itself; two 401xx codes are about
+    one task: 40102 'No Search Results' and 40101 'Internal SE Server Error' (the search engine failed on that query;
+    the same query went through a minute later on 2026-12-04)."""
     c = str(code or "")
-    return c.startswith("402") or (c.startswith("401") and c != "40102")
+    return c.startswith("402") or (c.startswith("401") and c not in ("40101", "40102"))
 
 
 def _fail(code, message: str, what: str = "DataForSEO") -> RuntimeError:

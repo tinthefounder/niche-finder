@@ -1,0 +1,35 @@
+# What general-purpose AI chatbots (ChatGPT, Gemini, DeepSeek, Alice) can do, as the AI substitute probe tells its model
+# (nichefinder/aiprobe.py, stages s5_ai_substitute and info_ai). The API model is text-only and knows only its training
+# data, so without this list it judges chatbots as they were a year or two ago.
+#
+# Review the list before a run and add what launched since `checked`: every entry has the month it appeared and, where
+# known, a source. Changing any line changes the prompts, so the next run calls the LLM again for every niche (the cache
+# is keyed by the prompt).
+#
+#   free     what the free tier does; the probe's main rating `covers` is judged against it
+#   paid     what plans of about $20 a month add (many buyers already pay for one); rated separately as `covers_paid`
+#   cannot   what neither does
+
+checked: 2026-12-04
+
+free:
+  - {what: "read photos and files the user attaches (text, handwriting, formulas, objects, plants, animals)", since: 2024-05}
+  - {what: "generate images and edit photos of people and things the user attaches", since: 2025-03}
+  - {what: "search the web, keep the chat history and remember facts about the user between chats", since: 2025-04}
+  - {what: "run partner apps inside the chat, for example build an Instacart grocery cart from meal ideas and pay for it",
+     since: 2025-12, source: "https://company.instacart.com/pressreleases/instacart-app-launches-in-openai-chatgpt"}
+  - {what: "open content apps inside the chat, for example a Bible app that brings verified scripture into the answer",
+     since: 2026-01}
+
+paid:
+  - {what: "connect bank and card accounts (through Plaid) and show spending by category, subscriptions, upcoming bills and goals",
+     since: 2026-05, source: "https://techcrunch.com/2026/05/15/openai-launches-chatgpt-for-personal-finance-will-let-you-connect-bank-accounts/"}
+  - {what: "read the user's Apple Health data (workouts, sleep, activity)", since: 2026-07,
+     source: "https://www.macrumors.com/2026/07/23/chatgpt-apple-health-integration/"}
+  - {what: "run scheduled tasks and send reminders", since: 2025-01}
+
+cannot:
+  - "run in the background as a service for a business or its customers"
+  - "keep records shared with other people, customers or a team"
+  - "connect to the user's other accounts and systems, except through the partner apps and connections listed above"
+  - "produce finished audio or video files"

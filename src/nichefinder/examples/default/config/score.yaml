@@ -26,6 +26,8 @@ spike_ratio: 3.0        # max(month) / median(month) over 24 months; the same ra
 step_ratio: 2.5         # flag Q:step: mean of the recent window to the monthly mean of the year after base_year ("X app" contamination)
 hump_ratio: 2.0         # flag Q:hump: year after base_year vs base_year > 2x ...
 hump_drop: 0.6          # ... and the current year vs the year after base_year < 0.6 (a one-year "X software" hump)
+reversal_gap: 0.20      # flag Q:reversed (2026-12-04): 12-month growth while the last quarter trails the segment median
+                        # momentum by more than this (0.20 = about one Keyword Planner volume bucket); an UP verdict becomes FLAT
 
 # Keyword Planner history is contaminated after the base year: a one-year hump in the year after it and a step-up
 # in the recent window. Trend verdicts need both periods to agree; demand_2023 keeps the clean base-year level.

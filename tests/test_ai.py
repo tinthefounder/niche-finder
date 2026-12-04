@@ -123,6 +123,29 @@ def test_aggregate_takes_the_median_and_counts_brands():
     assert aiprobe.aggregate([])["covers"] is None
 
 
+def test_paid_rating_never_below_the_free_one():
+    assert aiprobe.normalize({"covers": 1, "covers_paid": 0})["covers_paid"] == 1
+    assert aiprobe.normalize({"covers": 0, "covers_paid": 2})["covers_paid"] == 2
+    assert aiprobe.normalize({"covers": 1})["covers_paid"] == 1            # missing paid rating reads as the free one
+    agg = aiprobe.aggregate([{"covers": 0, "covers_paid": 2, "brands": []}, {"covers": 0, "covers_paid": 2, "brands": []},
+                             {"covers": 1, "covers_paid": 1, "brands": []}])
+    assert agg["covers"] == 0 and agg["covers_paid"] == 2
+
+
+def test_capabilities_come_from_config_with_dates(tmp_path):
+    ws = make_ws(tmp_path)
+    caps = aiprobe.capabilities(ws)                                       # no file: the defaults of 2026-12-04
+    assert caps["checked"] == "2026-12-04" and any("Instacart" in x for x in caps["free"])
+    assert not any("payments" in x for x in caps["cannot"])               # partner apps check out carts now
+    (tmp_path / "config" / "aiprobe.yaml").write_text(yaml.safe_dump({
+        "checked": "2027-01-10", "free": [{"what": "book a table through a partner app", "since": "2026-12"}],
+        "paid": ["run a store's inventory"], "cannot": ["fly"]}), encoding="utf-8")
+    caps = aiprobe.capabilities(ws)
+    sys_a, sys_j = aiprobe.answer_system(caps), aiprobe.judge_system(caps)
+    assert sys_a.startswith(aiprobe.ANSWER_INTRO) and "book a table" in sys_a and "run a store's inventory" in sys_a
+    assert "2027-01-10" in sys_j and "covers_paid" in sys_j and "Neither can fly" in sys_j
+
+
 def test_listed_named_matches_either_way():
     assert aiprobe.listed_named(["Gingr Pro", "Paprika 3"], ["Gingr", "PetExec", "Google Travel / Paprika (platform)"]) == \
         ["Gingr", "Google Travel / Paprika (platform)"]
@@ -133,12 +156,12 @@ def fake_chat_json(ws, messages, **kw):
     system, user = messages[0]["content"], messages[1]["content"]
     if system == aiprobe.REQUEST_SYSTEM:
         return {"requests": ["help me one", "help me two", "what app should I use"]}, False, {"prompt_tokens": 10, "completion_tokens": 5}
-    if system == aiprobe.ANSWER_SYSTEM:
+    if system.startswith(aiprobe.ANSWER_INTRO):
         return {"answer": f"Here is how: {user}. Try Gingr or Grammarly."}, False, {"prompt_tokens": 10, "completion_tokens": 50}
     covers = 2 if "Essay helpers" in user else 0
     if "what app should I use" in user:
         covers = max(0, covers - 1)
-    return ({"can_do": ["write"], "missing": ["records"], "covers": covers, "reason": "because",
+    return ({"can_do": ["write"], "missing": ["records"], "covers": covers, "covers_paid": covers, "reason": "because",
              "brands": ["Gingr", "Grammarly"], "diy": "chatbot" if covers else "none"}, False,
             {"prompt_tokens": 20, "completion_tokens": 20})
 

@@ -195,3 +195,50 @@ ctrl-ai-presentations:
     - {q: "gamma презентации", i: brand, b: Gamma}
     - {q: "гамма нейросеть", i: brand, b: Gamma}
     - {q: "gamma app", i: brand, b: Gamma}
+
+# Controls added on 2026-11-30 (methodology 7.7); queries written before any volume was pulled.
+ctrl-ai-model-hub:
+  en:
+    - {q: "all in one ai", i: category, anchor: true}
+    - {q: "all ai models in one place", i: category}
+    - {q: "ai image and video generator", i: category}
+    - {q: "ai creative platform", i: category}
+    - {q: "how to use multiple ai models", i: problem}
+    - {q: "higgsfield ai", i: brand, b: Higgsfield}
+    - {q: "krea ai", i: brand, b: Krea}
+    - {q: "openart ai", i: brand, b: OpenArt}
+
+ctrl-dating-apps:
+  en:
+    - {q: "dating apps", i: category, anchor: true}
+    - {q: "dating app", i: category}
+    - {q: "best dating apps", i: category}
+    - {q: "online dating sites", i: category}
+    - {q: "how to meet someone", i: problem}
+    - {q: "tinder", i: brand, b: Tinder}
+    - {q: "bumble", i: brand, b: Bumble}
+    - {q: "hinge", i: brand, b: Hinge}
+
+ctrl-ai-copywriting:
+  en:
+    - {q: "ai copywriting tool", i: category, anchor: true}
+    - {q: "ai copywriter", i: category}
+    - {q: "ai copywriting", i: category}
+    - {q: "ai writing tool for marketing", i: category}
+    - {q: "how to write marketing copy with ai", i: problem}
+    - {q: "jasper ai", i: brand, b: Jasper}
+    - {q: "copy ai", i: brand, b: Copy.ai}
+    - {q: "writesonic", i: brand, b: Writesonic}
+    - {q: "rytr", i: brand, b: Rytr}
+
+ctrl-ai-outbound-prospecting:
+  en:
+    - {q: "linkedin automation tool", i: category, anchor: true}
+    - {q: "linkedin outreach tool", i: category}
+    - {q: "ai sdr", i: category}
+    - {q: "sales prospecting tool", i: category}
+    - {q: "how to automate linkedin outreach", i: problem}
+    - {q: "expandi", i: brand, b: Expandi}
+    - {q: "waalaxy", i: brand, b: Waalaxy}
+    - {q: "heyreach", i: brand, b: HeyReach}
+    - {q: "dripify", i: brand, b: Dripify}

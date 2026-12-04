@@ -151,6 +151,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
             L.append("")
         L.append(f"> **Verdict.** {s.get('verdict_note') or m.get('verdict_note', '')}")
         L.append("")
+        L += ev.screen_summary(nid)
         # demand
         L += ["## Demand (Google Keyword Planner, US, category queries)", "",
               "| Demand/month (last 12) | Demand 2023 (clean) | CPC | 2024/2023 | last 12 / prior 12 | KP verdict | S3 flags |",
@@ -218,7 +219,10 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
         L += ev.switch_lines(nid)
         ai = ais.get(nid)
         if ai and ai.get("covers") not in ("", None):
-            L += [f"AI substitute (LLM probe, evidence for the manual platform risk, not a gate): a free chatbot covers the job **{ai['covers']} of 2** (votes over buyer requests: {ai.get('votes') or '-'}) - {ai['reason']}"
+            paid = ai.get("covers_paid")
+            L += [f"AI substitute (LLM probe, evidence for the manual platform risk, not a gate): a free chatbot covers the job **{ai['covers']} of 2** (votes over buyer requests: {ai.get('votes') or '-'})"
+                  + (f", **{paid} of 2** for a buyer on a chatbot plan of about $20 a month" if paid not in (None, "") and paid != ai["covers"] else "")
+                  + f" - {ai['reason']}"
                   + (f" Still needs a product for: {ai['missing']}." if ai.get("missing") else "")
                   + (f" Brands the chatbot recommends: {ai['brands']}." if ai.get("brands") else "")
                   + (f" **{ai['check']}.**" if ai.get("check") else "") + " Method: `S5-ai-substitute.md`.", ""]
@@ -349,6 +353,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
             if pg.get("ru_verdict"):
                 L.append(f"- Russian-market branch verdict: {pg['ru_verdict']}.")
             L += ["", "_Assumptions - `config/ceiling.yaml`; order of magnitude, read shares as ±2×._", ""]
+        L += ev.screen_lines(nid)
         # score
         L += ["## Score", "", f"Total **{s['score']}** = demand {s['s_demand']}/30 + growth {s['s_growth']}/20 + fragmentation {s['s_frag']}/25 + deals {s['s_deals']}/15 + switching {s['s_switch']}/10, × trend (KP {s['trend_kp']}, Trends {s['trend_gt']}).", "",
               "_Data: DataForSEO (Google Ads), Google Trends, iTunes Search API, Capterra/GetApp, Shopify App Store, Product Hunt/YC/TinySeed/Empire Flippers (S0). Manual judgments - `config/overrides.yaml`._", ""]

@@ -6,7 +6,10 @@ One place reads their outputs, so s6_passports and s7_html stay small and show t
   oss_substitutes.csv (s5_oss),
   wayback.csv (s9_wayback), freelance.csv (s8_freelance), yt_comments_voice.csv (s10_yt_comments_report),
   tg_voice.csv (s10_tg_report), vk_audience.csv (s8_vk_audience), direct_niche.csv (s8_direct_forecast),
-  deals.csv TrustMRR columns (s0_trustmrr via s5_deals).
+  screen.csv (s11_screen_report; read only when newer than score_final.csv),
+  deals.csv TrustMRR columns (s0_trustmrr via s5_deals). Aggregates only, no startup names: TrustMRR's API terms (trustmrr.com/terms
+  section 9) forbid passing API data to third parties (passports go through the LLM translation of nf ui) and workflows that
+  pick startups to imitate.
 Every file is optional: a missing file means its block is skipped.
 """
 from __future__ import annotations
@@ -35,6 +38,14 @@ def _rows(path: Path, key: str = "niche_id") -> dict[str, dict]:
     return {r[key]: r for r in csv.DictReader(open(path, encoding="utf-8"))}
 
 
+def _fresh(path: Path, base: Path) -> dict[str, dict]:
+    """Rows of an output that must be newer than `base` (the S11 screen vs score_final.csv): the first passport pass of a
+    full run comes before the screen, and must not show the screen of the previous run."""
+    if not path.is_file() or (base.is_file() and path.stat().st_mtime < base.stat().st_mtime):
+        return {}
+    return _rows(path)
+
+
 def _group(path: Path, key: str = "niche_id") -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     if path.is_file():
@@ -60,7 +71,7 @@ class Evidence:
         self.direct = _rows(o("direct_niche.csv"))
         self.quick = _rows(o("metrics_quick.csv"), "id")
         self.deals = _rows(o("deals.csv"))
-        self.tmrr = {k: [r for r in v if r.get("source") == "trustmrr"] for k, v in _group(o("deals_matches.csv")).items()}
+        self.screen = _fresh(o("screen.csv"), o("score_final.csv"))
 
     # ---- who: how many buyers exist -------------------------------------------------
     def who_lines(self, nid: str, pg: dict | None = None) -> list[str]:
@@ -188,13 +199,11 @@ class Evidence:
         d = self.deals.get(nid) or {}
         if d.get("trustmrr_n") in (None, "", "0"):
             return []
-        top = "; ".join(f"{r['name']} ({r['extra']})" for r in (self.tmrr.get(nid) or [])[:3])
         return [f"TrustMRR, startups whose revenue is read from the payment provider (not in the score): {d['trustmrr_n']} matched"
                 + (f", MRR sum ${_n(d.get('trustmrr_mrr_sum'))}" if d.get("trustmrr_mrr_sum") else "")
                 + (f", median ${_n(d.get('trustmrr_mrr_median'))}/month" if d.get("trustmrr_mrr_median") else "")
                 + (f", {d['trustmrr_for_sale']} for sale" if d.get("trustmrr_for_sale") not in (None, "", "0") else "")
-                + (f". Top: {top}" if top else "")
-                + ". The keyless snapshot holds the ~1,000 top earners: a match proves the niche pays at the indie end, a zero proves nothing.", ""]
+                + ". The data holds the ~1,000 top earners: a match proves the niche pays at the indie end, a zero proves nothing.", ""]
 
     # ---- buyer voice in YouTube comments --------------------------------------------
     def yt_lines(self, nid: str) -> list[str]:
@@ -279,6 +288,44 @@ class Evidence:
         if v.get("status") == "ok" and m:
             t.append(f"vk:{m / 1e6:.1f}M" if m >= 1e6 else f"vk:{m / 1e3:.0f}k")
         return t
+
+    # ---- S11 screen of a green niche ---------------------------------------------------
+    SCREEN_MARK = {"pass": "🟢 pass", "borderline": "🟡 borderline", "fail": "🔴 fail", "unmeasured": "⚪ unmeasured"}
+    SCREEN_TITLES = (("free_floor", "F1 free floor"), ("goal", "F2 goal at the real price"), ("access", "F3 access"),
+                     ("trend", "F4 last quarter"))
+
+    def screen_summary(self, nid: str) -> list[str]:
+        s = self.screen.get(nid)
+        if not s:
+            return []
+        m = self.SCREEN_MARK
+        return [f"> **Screen (S11): {m.get(s['screen'], s['screen'])}** - "
+                + " · ".join(f"{t} {m.get(s[k], s[k])}" for k, t in self.SCREEN_TITLES)
+                + (f" · {s['flags']}" if s.get("flags") else "")
+                + ". The screen never changes the verdict above; details below and in `S11-screen.md`."
+                + (" _Draft thresholds._" if s.get("status") == "draft" else ""), ""]
+
+    def screen_lines(self, nid: str) -> list[str]:
+        s = self.screen.get(nid)
+        if not s:
+            return []
+        m = self.SCREEN_MARK
+        L = ["## Screen of a green niche (S11)", "",
+             f"**{m.get(s['screen'], s['screen'])}**: the four kill-filters of the manual check, run automatically "
+             "(`config/screen.yaml`" + (", draft thresholds" if s.get("status") == "draft" else "") + ").", ""]
+        for k, t in self.SCREEN_TITLES:
+            L.append(f"- **{t}: {m.get(s[k], s[k])}.** {s.get(k + '_why') or '—'}")
+        if "P:recheck" in (s.get("flags") or ""):
+            L.append("- **P:recheck**: the free floor found is above the manual platform risk; update the G3 call with a "
+                     "written reason.")
+        return L + [""]
+
+    def screen_verdict(self, nid: str) -> tuple[str, str]:
+        s = self.screen.get(nid) or {}
+        if not s:
+            return "", ""
+        why = "; ".join(f"{t}: {s[k]}" for k, t in self.SCREEN_TITLES)
+        return self.SCREEN_MARK.get(s["screen"], s["screen"]), why
 
     def yt_verdict(self, nid: str) -> tuple[str, str]:
         y = self.yt.get(nid) or {}

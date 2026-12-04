@@ -33,8 +33,8 @@ SUMMARY = "AI substitute probe: does a free chatbot answer replace the product (
 KEYS: tuple[str, ...] = ("LLM_API_KEY",)
 NEEDS: tuple[str, ...] = ()
 
-COLS = ["niche_id", "name", "side", "covers", "votes", "platform_risk", "check", "diy", "n_brands", "brands",
-        "listed_named", "listed_total", "can_do", "missing", "reason"]
+COLS = ["niche_id", "name", "side", "covers", "covers_paid", "votes", "platform_risk", "check", "diy", "n_brands", "brands",
+        "listed_named", "listed_total", "can_do", "paid_can_do", "missing", "reason"]
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -82,12 +82,14 @@ def row(niche: dict, res: dict | None, platform_risk) -> dict:
     base = {"niche_id": niche["id"], "name": niche.get("name", ""), "side": niche.get("side", ""),
             "platform_risk": platform_risk, "listed_total": len(niche.get("competitors") or [])}
     if res is None:
-        return {**base, "covers": "", "votes": "", "check": "", "diy": "", "n_brands": 0, "brands": "",
-                "listed_named": 0, "can_do": "", "missing": "", "reason": "LLM calls failed"}
+        return {**base, "covers": "", "covers_paid": "", "votes": "", "check": "", "diy": "", "n_brands": 0, "brands": "",
+                "listed_named": 0, "can_do": "", "paid_can_do": "", "missing": "", "reason": "LLM calls failed"}
     named = aiprobe.listed_named(res["brands"], niche.get("competitors") or [])
-    return {**base, "covers": "" if res["covers"] is None else res["covers"], "votes": aiprobe.votes_text(res["votes"]),
+    return {**base, "covers": "" if res["covers"] is None else res["covers"],
+            "covers_paid": "" if res.get("covers_paid") is None else res["covers_paid"], "votes": aiprobe.votes_text(res["votes"]),
             "check": check(res["covers"], platform_risk), "diy": res["diy"], "n_brands": len(res["brands"]),
             "brands": " | ".join(res["brands"]), "listed_named": len(named), "can_do": "; ".join(res["can_do"]),
+            "paid_can_do": "; ".join(res.get("paid_can_do") or []),
             "missing": "; ".join(res["missing"]), "reason": res["reason"]}
 
 
@@ -99,6 +101,8 @@ def report(ws: Workspace, rows: list[dict], model: str) -> str:
              f"call, judges; {len(rows)} niches, {aiprobe.N_REQUESTS} buyer requests each.", "",
              "covers: 2 = the chat delivers the outcome the product sells; 1 = the chat does a real part of the job "
              "(a one-off, simpler or manual version), the paid core still needs a product; 0 = the chat only advises. "
+             "covers on a paid plan: the same rating for a buyer who already pays about $20 a month for a chatbot. "
+             f"What the chatbots can do is the dated list in `config/aiprobe.yaml` (checked {aiprobe.capabilities(ws)['checked'] or '-'}). "
              "The niche's rating is the median over its requests; votes lists them all. Rubric and prompts: "
              "`nichefinder/aiprobe.py`.", "",
              "> Evidence for the manual G3 platform risk (`config/overrides.yaml`), not a gate and not part of the score. "
@@ -117,12 +121,12 @@ def report(ws: Workspace, rows: list[dict], model: str) -> str:
     lines += ["", "The comparison runs one way: the probe tests general chatbots only, so a manual platform risk "
               "from an OS feature or a vendor's own service is outside what it can confirm or refute."]
     lines += ["", "## All niches", "",
-              "| niche | covers | votes | platform risk | DIY route | listed competitors named | the chat can do | "
-              "still needs a product for | brands the chatbot recommends |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| niche | covers | on a paid plan | votes | platform risk | DIY route | listed competitors named | "
+              "the chat can do | still needs a product for | brands the chatbot recommends |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     order = sorted(rows, key=lambda r: (-(r["covers"] if r["covers"] != "" else -1), r["niche_id"]))
     for r in order:
-        lines.append(f"| {r['niche_id']} | {r['covers']} | {r['votes']} | {r['platform_risk']} | {r['diy']} | "
+        lines.append(f"| {r['niche_id']} | {r['covers']} | {r['covers_paid']} | {r['votes']} | {r['platform_risk']} | {r['diy']} | "
                      f"{r['listed_named']}/{r['listed_total']} | {r['can_do'][:120]} | {r['missing'][:120]} | "
                      f"{r['brands'][:120]} |")
     return "\n".join(lines) + "\n"
@@ -151,7 +155,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
             if res is not None:
                 usage.update(res.pop("usage", {}))
                 answers.append({"niche_id": n["id"], **res})
-            print(f"  {n['id']:40} covers {r['covers'] if r['covers'] != '' else '-'} ({r['votes'] or '-'})  "
+            print(f"  {n['id']:40} covers {r['covers'] if r['covers'] != '' else '-'} ({r['votes'] or '-'}) paid {r['covers_paid'] if r['covers_paid'] != '' else '-'}  "
                   f"platform_risk {pr if pr != '' else '-'}  {r['diy'] or '-':12} brands {r['n_brands']}")
     with open(ws.out("ai_substitute.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=COLS)

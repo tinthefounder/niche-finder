@@ -1485,28 +1485,33 @@
   expertise_flag: 0
 
 - id: ctrl-transcription
-  name: "[control green] Audio/video transcription"
+  name: "Audio/video transcription"
   who: journalists, students, lawyers
   task: audio → text
   product: SaaS
   geo: both
   side: prosumer
-  tier: C
-  control: green
+  tier: B
+  # A green control until 2026-11-30; it fails the rule of methodology 7.7 (no product founded since 2022-11-30 reaches
+  # the goal in TrustMRR or Empire Flippers: Voicy $21k, an AI note taker $18.5k), so it is an ordinary niche. The id stays.
+  control: null
   sources: [smartranking, appstore-ru]
   evidence: +21% in Russia; Zvuk v Bukvu +290% (Smart 500); Soniox, Whisper Notes, HyNote in the top charts
   competitors: [Otter, "Звук в букву (RU)", Whisper-приложения, Soniox]
   expertise_flag: 0
 
 - id: ctrl-ai-song-generator
-  name: "[control green] AI song generation"
+  name: "AI song generation"
   who: consumers
   task: text → song
   product: app
   geo: both
   side: b2c
-  tier: C
-  control: green
+  tier: B
+  # A green control until 2026-11-30; it fails the rule of methodology 7.7 (no product founded since 2022-11-30 reaches
+  # the goal in TrustMRR or Empire Flippers: the best is $15k; MusicMate's $52k is the profit of a sale, not a month), so it
+  # is an ordinary niche. The id stays.
+  control: null
   sources: [appstore-us, flippa]
   evidence: "Suno #5 + 12 clones in Music US; MusicMate $52k profit (Flippa); 48k queries, +256% in Russia"
   competitors: [Suno, Udio, Mureka, "Zona", "Muzio"]
@@ -1526,6 +1531,66 @@
   competitors: [Gamma, Beautiful.ai, Tome, Pitch, "Copilot (платформа)"]
   expertise_flag: 0
   notes: Calibrates the dominant-brand gate — should be eliminated by top1_brand_share
+
+# Controls added on 2026-11-30 by the rule of methodology 7.7. Each expectation and its evidence were written here before
+# the pipeline measured the niche. Green: at least two products founded since 2022-11-30 at the goal by verified revenue,
+# with no round beyond seed. Red: a failure reason documented outside the formula's inputs, and no such product.
+
+- id: ctrl-ai-model-hub
+  name: "[control green] All-in-one AI model subscriptions for creators"
+  who: creators, freelancers, small marketing teams
+  task: generate images, video, voice and text with many AI models from one account
+  product: SaaS
+  geo: global
+  side: prosumer
+  tier: C
+  control: green
+  sources: [trustmrr]
+  evidence: "Checked 2026-11-30. Kolbo.AI (founded 2025-01-17): $127k in the last 30 days and $490k in total, Stripe via TrustMRR; self-funded and solo by the founder (mako.co.il 2026-11-06, arr.club 2026-10-28). CreativeClaw (founded 2026-04-01): $104k in 30 days and $311k in total, Polar via TrustMRR; no round found. Promptwise ($105k) is left out: the co-founder's paid course may feed the same payment account."
+  competitors: [Kolbo.AI, CreativeClaw, Higgsfield, Krea, OpenArt]
+  expertise_flag: 0
+
+- id: ctrl-ai-outbound-prospecting
+  name: "[control green] AI outbound prospecting for B2B sales teams"
+  who: B2B sales teams, lead-generation agencies
+  task: find prospects and run LinkedIn and email outreach sequences automatically
+  product: SaaS
+  geo: global
+  side: b2b-smb
+  tier: C
+  control: green
+  sources: [trustmrr]
+  evidence: "Checked 2026-11-30 on TrustMRR pages synced that day. WaLead AI (founded 2023-12-10): $72k in the last 30 days and $574k in total, Stripe; EUR 121k from angels in January 2024 (moncloa.com). AiSDR (founded 2023-07-17): $192k in 30 days and $5.48M in total; a $3M seed in 2023 (YC, Flyer One, SID Venture; en.ain.ua), no later round found; it also sells a managed service. Left out: PROSP and GojiberryAI (TrustMRR stopped syncing in February and August 2026), SalesRobot (a 2020 pre-seed under the name Leadzilla)."
+  competitors: [WaLead AI, AiSDR, Expandi, Waalaxy, HeyReach, Dripify]
+  expertise_flag: 0
+
+- id: ctrl-dating-apps
+  name: "[control red] Dating apps"
+  who: single adults
+  task: meet a partner
+  product: app
+  geo: global
+  side: b2c
+  tier: C
+  control: red
+  sources: [report]
+  evidence: "Route G1 (falling demand). Match Group paying users fell 5% in Q1 2025 (Reuters via Yahoo Finance); Tinder payers fell six quarters in a row by May 2024 (Bloomberg); Axios, 2024-08-12: dating apps' existential crisis. TrustMRR and Empire Flippers hold no dating product founded since 2022-11-30 at the goal (2026-11-30)."
+  competitors: [Tinder, Bumble, Hinge, OkCupid, Grindr]
+  expertise_flag: 0
+
+- id: ctrl-ai-copywriting
+  name: "[control red] AI copywriting tools"
+  who: marketers, small businesses
+  task: generate ad, blog and marketing copy
+  product: SaaS
+  geo: global
+  side: b2b-smb
+  tier: C
+  control: red
+  sources: [report]
+  evidence: "Route G1 (falling demand). After ChatGPT, Jasper cut its internal valuation by 20% and laid off staff in 2023, then changed CEO (maginative.com, research.contrary.com); Copy.ai moved to go-to-market automation and Writesonic to AI search visibility. TrustMRR and Empire Flippers hold no copywriting product founded since 2022-11-30 at the goal (2026-11-30)."
+  competitors: [Jasper, Copy.ai, Writesonic, Rytr, Anyword]
+  expertise_flag: 0
 
 # ────────────────────────────────────────────────────────────────────────────
 # V. COVERAGE CLUSTERS — paid App Store / Google Play apps, G2 verticals and the
