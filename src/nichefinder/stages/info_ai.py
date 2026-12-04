@@ -28,7 +28,7 @@ SUMMARY = "AI substitute probe for info topics: does a free chatbot answer repla
 KEYS: tuple[str, ...] = ("LLM_API_KEY",)
 NEEDS: tuple[str, ...] = ()
 
-COLS = ["topic_id", "covers", "votes", "diy", "can_do", "missing", "reason", "brands"]
+COLS = ["topic_id", "covers", "covers_paid", "votes", "diy", "can_do", "missing", "reason", "brands"]
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -69,6 +69,7 @@ def run(ws: Workspace, args: argparse.Namespace) -> None:
                 continue
             usage.update(res.pop("usage", {}))
             rows.append({"topic_id": t["id"], "covers": "" if res["covers"] is None else res["covers"],
+                         "covers_paid": "" if res.get("covers_paid") is None else res["covers_paid"],
                          "votes": aiprobe.votes_text(res["votes"]), "diy": res["diy"],
                          "can_do": "; ".join(res["can_do"]), "missing": "; ".join(res["missing"]),
                          "reason": res["reason"], "brands": " | ".join(res["brands"])})

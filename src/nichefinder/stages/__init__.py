@@ -11,7 +11,8 @@ Each stage is a module in this package with:
 Groups: s0 universe · s1 niches · s2 queries · s3 search demand · s4 trend depth · s5 supply depth ·
 s8 off-search demand · s9 supply over time · s10 buyer voice (Reddit; Russian app reviews) · s6 score and passports ·
 s7 HTML leaderboard · info micro info products (short video -> Telegram, own score) · ru Russian B2B module ·
-exp paid one-off experiments (manual, never scored).
+s11 screen of the green niches (after everything else; its own verdict) · exp paid one-off experiments (manual, never
+scored).
 """
 from __future__ import annotations
 
@@ -144,6 +145,15 @@ STAGES: list[Stage] = [
     Stage("ru_vendor_revenue", "ru", market="ru"),   # income of registry vendors (FNS open data from financial statements)
     Stage("ru_ecosystems", "ru", market="ru"),
     Stage("ru_report", "ru", market="ru"),
+    # S11 - screen of every green niche after the last stage: the manual kill-filters of 2026-12-04 run automatically
+    # (free floor, goal at the real price, access, last quarter); a separate verdict, never the S6 one. The passports
+    # and the leaderboard are rendered again so they carry it.
+    Stage("s11_screen_trend", "s11"),
+    Stage("s11_screen_goal", "s11"),
+    Stage("s11_screen_web", "s11"),     # paid: DataForSEO SERP; LLM reads the results
+    Stage("s11_screen_report", "s11"),
+    Stage("s11_passports", "s11"),
+    Stage("s11_html", "s11"),
 ]
 
 BY_NAME = {s.name: s for s in STAGES}

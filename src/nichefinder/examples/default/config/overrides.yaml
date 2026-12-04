@@ -22,6 +22,9 @@
 #   verdict        OPTIONAL manual verdict (green / yellow). Without it the verdict is automatic: gates failed -> red;
 #                  otherwise green when score >= nf.yaml verdict.green_min_score, else yellow. Gates always win.
 #   verdict_note   OPTIONAL text shown next to the verdict (used with `verdict`).
+#   screen         OPTIONAL manual levels for the S11 screen of a green niche (s11_screen_web), replacing the
+#                  LLM's: {free_floor: 0-2, access: 0-2, note: "why, with a date and a source"}. free_floor 2 = the
+#                  core job is given away free; access 2 = the data, content or store category is closed.
 
 pet-care-facilities:
   platform_risk: 0
